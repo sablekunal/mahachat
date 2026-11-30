@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+
+# Environment & secrets
+.env
+
+# Generated data & outputs (keep sample fixtures if any)
+data/raw/
+data/processed/
+outputs/
+
+# Testing & IDE
+.pytest_cache/
+.vscode/
+.idea/
