@@ -65,11 +65,14 @@ pip install -r requirements.txt
 ### 2. Configure API Keys
 Copy `.env.example` to `.env` and set your key:
 ```env
-LLM_PROVIDER=gemini
-GEMINI_API_KEY=your_gemini_api_key
-GEMINI_MODEL=gemini-2.5-flash
+LLM_PROVIDER=nvidia
+NVIDIA_API_KEY=your_nvidia_nim_api_key
+NVIDIA_MODEL=nvidia/nemotron-3.5-bolt-e4b
+NVIDIA_BASE_URL=https://integrate.api.nvidia.com/v1
 
-# Optional for ChatGPT:
+# Optional Gemini / ChatGPT:
+GEMINI_API_KEY=your_gemini_api_key
+GEMINI_MODEL=gemini-3.5-flash-lite
 OPENAI_API_KEY=your_openai_api_key
 OPENAI_MODEL=gpt-4o-mini
 ```

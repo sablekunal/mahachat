@@ -112,25 +112,40 @@ DIALECT_MARKERS = {
 # Regional & Colloquial Marathi Word Glossary (helps global LLMs understand non-standard Marathi words)
 MARATHI_WORD_GLOSSARY = {
     "माका": {"standard": "मला", "meaning": "to me / me", "dialect": "Malvani"},
+    "मका": {"standard": "मला", "meaning": "to me / me", "dialect": "Malvani"},
     "तुका": {"standard": "तुला", "meaning": "to you / you", "dialect": "Malvani"},
     "आसा": {"standard": "आहे", "meaning": "is / exists", "dialect": "Malvani"},
     "खय": {"standard": "कुठे", "meaning": "where", "dialect": "Malvani"},
+    "जावचा": {"standard": "जायचे", "meaning": "to go / going", "dialect": "Malvani"},
+    "जावचं": {"standard": "जायचे", "meaning": "to go / going", "dialect": "Malvani"},
+    "येवचा": {"standard": "यायचे", "meaning": "to come", "dialect": "Malvani"},
+    "करूचा": {"standard": "करायचे", "meaning": "to do", "dialect": "Malvani"},
+    "खाऊचा": {"standard": "खायचे", "meaning": "to eat", "dialect": "Malvani"},
+    "भेटतली": {"standard": "मिळेल", "meaning": "will be available / found", "dialect": "Malvani"},
+    "पन": {"standard": "पण", "meaning": "but", "dialect": "Colloquial Marathi"},
+    "गावाक": {"standard": "गावाला", "meaning": "to the village", "dialect": "Malvani"},
     "काऊन": {"standard": "का / कशासाठी", "meaning": "why", "dialect": "Varhadi"},
     "राह्यलो": {"standard": "करत आहे / राहिलो", "meaning": "doing / staying (masculine)", "dialect": "Varhadi"},
     "राह्यली": {"standard": "करत आहे / राहिली", "meaning": "doing / staying (feminine)", "dialect": "Varhadi"},
+    "राह्यले": {"standard": "करत आहात / राहिलात", "meaning": "doing / staying (plural)", "dialect": "Varhadi"},
     "ले": {"standard": "ला / तिला / त्याला", "meaning": "to / dative suffix", "dialect": "Varhadi"},
+    "बे": {"standard": "अरे", "meaning": "hey (informal)", "dialect": "Varhadi"},
     "धोंडा": {"standard": "दगड", "meaning": "stone / rock", "dialect": "Varhadi"},
     "मना": {"standard": "माझा / माझी", "meaning": "my / mine", "dialect": "Ahirani"},
     "तुना": {"standard": "तुझा / तुझी", "meaning": "your / yours", "dialect": "Ahirani"},
     "शे": {"standard": "आहे", "meaning": "is", "dialect": "Ahirani"},
+    "शेत": {"standard": "आहेत", "meaning": "are", "dialect": "Ahirani"},
     "ऱ्हायना": {"standard": "राहिला / करत आहे", "meaning": "staying / doing", "dialect": "Ahirani"},
+    "लागना": {"standard": "लागला", "meaning": "started / began", "dialect": "Ahirani"},
+    "जाईसन": {"standard": "जाऊन", "meaning": "having gone", "dialect": "Ahirani"},
+    "येईसन": {"standard": "येऊन", "meaning": "having come", "dialect": "Ahirani"},
     "लय": {"standard": "खूप / फार", "meaning": "very / a lot", "dialect": "Marathwada / Kolhapuri"},
     "न्हाई": {"standard": "नाही", "meaning": "no / not", "dialect": "Marathwada"},
     "न्हाय": {"standard": "नाही", "meaning": "no / not", "dialect": "Kolhapuri"},
     "व्हय": {"standard": "होय", "meaning": "yes", "dialect": "Kolhapuri"},
     "हाय": {"standard": "आहे", "meaning": "is / are", "dialect": "Kolhapuri"},
     "काहून": {"standard": "का", "meaning": "why", "dialect": "Marathwada"},
-    "बेत": {"standard": "योजना / प्रकार / बेत", "meaning": "plan / treat / arrangement", "dialect": "Colloquial Marathi"},
+    "बेत": {"standard": "योजना / प्रकार", "meaning": "plan / treat / arrangement", "dialect": "Colloquial Marathi"},
     "झकास": {"standard": "उत्तम / छान", "meaning": "awesome / great", "dialect": "Colloquial Marathi"},
     "भन्नाट": {"standard": "अप्रतिम", "meaning": "mind-blowing / amazing", "dialect": "Colloquial Marathi"},
 }
@@ -154,7 +169,10 @@ BENCHMARK_BASELINES = {
 }
 
 # LLM Settings
-LLM_PROVIDER = os.getenv("LLM_PROVIDER", "gemini").lower()
+LLM_PROVIDER = os.getenv("LLM_PROVIDER", "nvidia").lower()
+NVIDIA_API_KEY = os.getenv("NVIDIA_API_KEY", "")
+NVIDIA_MODEL = os.getenv("NVIDIA_MODEL", "nvidia/nemotron-3.5-bolt-e4b")
+NVIDIA_BASE_URL = os.getenv("NVIDIA_BASE_URL", "https://integrate.api.nvidia.com/v1")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")

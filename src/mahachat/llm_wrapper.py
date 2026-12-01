@@ -15,6 +15,9 @@ from .config import (
     GEMINI_MODEL,
     LLM_PROVIDER,
     MARATHI_WORD_GLOSSARY,
+    NVIDIA_API_KEY,
+    NVIDIA_BASE_URL,
+    NVIDIA_MODEL,
     OPENAI_API_KEY,
     OPENAI_MODEL,
     OUTPUTS_DIR,
@@ -59,10 +62,15 @@ class MarathiLLMWrapper:
         feedback_log_path: Optional[Path] = None,
     ) -> None:
         self.corpus_df = corpus_df if corpus_df is not None else pd.DataFrame()
-        self.provider = (provider or LLM_PROVIDER or "gemini").lower()
-        self.model = model or (
-            GEMINI_MODEL if self.provider == "gemini" else OPENAI_MODEL
-        )
+        self.provider = (provider or LLM_PROVIDER or "nvidia").lower()
+        if model:
+            self.model = model
+        elif self.provider == "nvidia":
+            self.model = NVIDIA_MODEL
+        elif self.provider == "gemini":
+            self.model = GEMINI_MODEL
+        else:
+            self.model = OPENAI_MODEL
         self.feedback_log_path = feedback_log_path or (
             OUTPUTS_DIR / "wrapper_feedback.jsonl"
         )
@@ -73,8 +81,9 @@ class MarathiLLMWrapper:
         task: Optional[str] = None,
         dialect: Optional[str] = None,
         top_k: int = 3,
+        min_similarity: float = 0.05,
     ) -> List[Dict[str, Any]]:
-        """Retrieve relevant Marathi examples from the curated corpus for few-shot/RAG grounding."""
+        """Retrieve relevant Marathi examples using TF-IDF char n-gram similarity."""
         if self.corpus_df.empty or "text" not in self.corpus_df.columns:
             return []
 
@@ -89,17 +98,29 @@ class MarathiLLMWrapper:
             if not dialect_df.empty:
                 df = dialect_df
 
-        query_tokens = set(query.lower().split())
+        texts = df["text"].fillna("").astype(str).tolist()
+        if not texts:
+            return []
 
-        def _score(row: pd.Series) -> float:
-            text_tokens = set(str(row.get("text", "")).lower().split())
-            overlap = len(query_tokens & text_tokens)
-            quality = float(row.get("quality_score", 0.5) or 0.5)
-            return overlap * 2.0 + quality
+        from sklearn.feature_extraction.text import TfidfVectorizer
+        from sklearn.metrics.pairwise import cosine_similarity
+
+        vectorizer = TfidfVectorizer(analyzer="char_wb", ngram_range=(3, 5))
+        corpus_matrix = vectorizer.fit_transform(texts)
+        query_vec = vectorizer.transform([query])
+        sims = cosine_similarity(query_vec, corpus_matrix).flatten()
 
         scored = df.copy()
-        scored["_rel_score"] = scored.apply(_score, axis=1)
-        top_rows = scored.sort_values("_rel_score", ascending=False).head(top_k)
+        scored["_sim"] = sims
+        scored["_rel_score"] = sims * 10.0 + pd.to_numeric(
+            scored.get("quality_score", 0.5), errors="coerce"
+        ).fillna(0.5)
+
+        relevant = scored[scored["_sim"] >= min_similarity]
+        if relevant.empty:
+            relevant = scored
+
+        top_rows = relevant.sort_values("_rel_score", ascending=False).head(top_k)
 
         return [
             {
@@ -107,6 +128,7 @@ class MarathiLLMWrapper:
                 "dialect": str(r.get("dialect", "Standard Marathi")),
                 "region": str(r.get("region", "Maharashtra")),
                 "label": str(r.get("original_label", "")),
+                "similarity": round(float(r.get("_sim", 0.0)), 3),
             }
             for _, r in top_rows.iterrows()
         ]
@@ -178,6 +200,31 @@ class MarathiLLMWrapper:
             f"Corpus Grounding Examples:\n{corpus_block}\n\n"
             f"Input:\n{user_input}\n"
         )
+
+    def _call_nvidia(self, prompt: str) -> str:
+        if not NVIDIA_API_KEY:
+            raise RuntimeError("NVIDIA_API_KEY is not configured in .env")
+        import requests
+
+        url = f"{NVIDIA_BASE_URL.rstrip('/')}/chat/completions"
+        headers = {
+            "Authorization": f"Bearer {NVIDIA_API_KEY}",
+            "Content-Type": "application/json",
+        }
+        payload = {
+            "model": self.model,
+            "messages": [
+                {"role": "system", "content": "You are an expert Marathi NLP assistant."},
+                {"role": "user", "content": prompt},
+            ],
+            "temperature": 0.2,
+            "max_tokens": 1024,
+        }
+        resp = requests.post(url, headers=headers, json=payload, timeout=45)
+        if not resp.ok:
+            raise RuntimeError(f"NVIDIA NIM API error {resp.status_code}: {resp.text[:300]}")
+        msg = resp.json()["choices"][0]["message"]
+        return msg.get("content") or msg.get("reasoning_content") or ""
 
     def _call_gemini(self, prompt: str) -> str:
         if not GEMINI_API_KEY:
@@ -258,17 +305,32 @@ class MarathiLLMWrapper:
         return json.dumps({"output": f"मराठी मजकूर: {user_input}", "dialect_used": "Standard Marathi", "notes": "mock"})
 
     def extract_word_grounding(self, user_message: str) -> Dict[str, Any]:
-        """Preprocess user input and extract regional/colloquial Marathi word hints."""
+        """Preprocess user input, resolve regional Marathi words, and build standard interpretation."""
         region, dialect, dialect_preserved = detect_dialect_and_region(user_message)
         cleaned = normalize_unicode_and_whitespace(
             user_message, preserve_dialect=dialect_preserved
         )
+        tokens = re.findall(r"[\u0900-\u097FA-Za-z0-9]+|[^\u0900-\u097FA-Za-z0-9\s]+|\s+", cleaned)
         glossary_matches = []
-        for word, info in MARATHI_WORD_GLOSSARY.items():
-            if word in cleaned:
-                glossary_matches.append({"word": word, **info})
+        seen_words = set()
+        interpreted_tokens = []
+
+        for tok in tokens:
+            if tok in MARATHI_WORD_GLOSSARY:
+                info = MARATHI_WORD_GLOSSARY[tok]
+                if tok not in seen_words:
+                    glossary_matches.append({"word": tok, **info})
+                    seen_words.add(tok)
+                # Use the primary standard Marathi equivalent
+                primary_std = info["standard"].split("/")[0].strip()
+                interpreted_tokens.append(primary_std)
+            else:
+                interpreted_tokens.append(tok)
+
+        interpreted_standard = "".join(interpreted_tokens).strip()
         return {
             "cleaned_text": cleaned,
+            "interpreted_standard": interpreted_standard,
             "region": region,
             "dialect": dialect,
             "dialect_preserved": dialect_preserved,
@@ -287,24 +349,28 @@ class MarathiLLMWrapper:
         cleaned = grounding["cleaned_text"]
 
         examples = (
-            self.retrieve_corpus_examples(
-                query=cleaned,
-                dialect=grounding["dialect"] if grounding["dialect_preserved"] else None,
-                top_k=top_k,
-            )
+            [
+                ex
+                for ex in self.retrieve_corpus_examples(
+                    query=grounding["interpreted_standard"] or cleaned,
+                    dialect=grounding["dialect"] if grounding["dialect_preserved"] else None,
+                    top_k=top_k,
+                )
+                if ex.get("similarity", 0.0) >= 0.08
+            ]
             if use_corpus_grounding
             else []
         )
 
         if use_corpus_grounding:
             glossary_lines = [
-                f"- '{m['word']}' ({m['dialect']}): standard Marathi '{m['standard']}' ({m['meaning']})"
+                f"- '{m['word']}' ({m['dialect']}) = '{m['standard']}' ({m['meaning']})"
                 for m in grounding["glossary_matches"]
             ]
             glossary_block = (
                 "\n".join(glossary_lines)
                 if glossary_lines
-                else "(No special regional glossary terms matched)"
+                else "(Standard Marathi / no special dialect words detected)"
             )
             corpus_lines = [
                 f"- [{ex['dialect']} / {ex['region']}] {ex['text']}"
@@ -319,15 +385,17 @@ class MarathiLLMWrapper:
             history_block = "\n".join(history_lines) if history_lines else "(New conversation)"
 
             prompt = (
-                "You are MahaChat, a Marathi AI chatbot wrapper.\n"
-                "Your job is to understand regional, colloquial, and standard Marathi words accurately "
-                "(even dialectal words that standard ChatGPT often misunderstands) and reply naturally in Marathi.\n\n"
-                f"Detected Region/Dialect: {grounding['region']} / {grounding['dialect']}\n"
-                f"Marathi Word & Dialect Glossary Hints:\n{glossary_block}\n\n"
-                f"Relevant Corpus Examples:\n{corpus_block}\n\n"
-                f"Recent Conversation:\n{history_block}\n\n"
-                f"User Message: {cleaned}\n\n"
-                "Respond naturally, helpfully, and conversationally in Marathi (or match the user's language if they ask in English about a Marathi word)."
+                "You are MahaChat, a specialized Marathi AI Chatbot Wrapper.\n"
+                "Unlike a normal chatbot, you have a Marathi Dialect & Corpus Grounding Layer that decodes regional Marathi words.\n\n"
+                f"1. Original User Message ({grounding['dialect']} / {grounding['region']}): {cleaned}\n"
+                f"2. Wrapper-Decoded Standard Marathi Meaning: {grounding['interpreted_standard']}\n"
+                f"3. Word-by-Word Dialect Glossary:\n{glossary_block}\n"
+                f"4. Relevant L3Cube-MarathiNLP Corpus Context:\n{corpus_block}\n"
+                f"5. Recent Conversation:\n{history_block}\n\n"
+                "Instructions:\n"
+                "- Use the Wrapper-Decoded Standard Marathi Meaning and Glossary to understand the user's EXACT intent.\n"
+                "- Do NOT ask the user to repeat or clarify dialect words that are already explained in the glossary.\n"
+                "- Reply directly, helpfully, and naturally in Marathi (respecting the user's regional tone where appropriate)."
             )
         else:
             # Ungrounded baseline (simulates standard LLM without MahaChat wrapper)
@@ -337,7 +405,9 @@ class MarathiLLMWrapper:
         error_msg: Optional[str] = None
         reply = ""
         try:
-            if self.provider == "gemini":
+            if self.provider == "nvidia":
+                reply = self._call_nvidia(prompt)
+            elif self.provider == "gemini":
                 reply = self._call_gemini(prompt)
             elif self.provider == "openai":
                 reply = self._call_openai(prompt)
@@ -364,6 +434,7 @@ class MarathiLLMWrapper:
             "grounded": use_corpus_grounding,
             "detected_region": grounding["region"],
             "detected_dialect": grounding["dialect"],
+            "interpreted_standard": grounding["interpreted_standard"],
             "glossary_matches": grounding["glossary_matches"],
             "corpus_examples": examples,
             "corpus_examples_used": len(examples),
@@ -398,7 +469,9 @@ class MarathiLLMWrapper:
         parsed: Optional[Dict[str, Any]] = None
 
         try:
-            if self.provider == "gemini":
+            if self.provider == "nvidia":
+                raw_response = self._call_nvidia(prompt)
+            elif self.provider == "gemini":
                 raw_response = self._call_gemini(prompt)
             elif self.provider == "openai":
                 raw_response = self._call_openai(prompt)

@@ -35,10 +35,13 @@ tab_chat, tab_corpus, tab_val, tab_eval = st.tabs(
 
 with tab_chat:
     st.subheader("Chat with MahaChat (Dialect & Marathi Word Understanding)")
-    col_p, col_g, col_clr = st.columns([2, 2, 1])
-    chat_provider = col_p.selectbox("LLM Provider", ["gemini", "openai", "mock"], index=0, key="chat_prov")
+    col_p, col_g, col_cmp, col_clr = st.columns([2, 2, 2, 1])
+    chat_provider = col_p.selectbox("LLM Provider", ["nvidia", "gemini", "openai", "mock"], index=0, key="chat_prov")
     use_grounding = col_g.checkbox(
-        "Enable MahaChat Corpus & Dialect Wrapper", value=True, key="chat_ground"
+        "Enable MahaChat Wrapper", value=True, key="chat_ground"
+    )
+    compare_mode = col_cmp.checkbox(
+        "Compare Side-by-Side (Normal vs Wrapper)", value=True, key="chat_cmp"
     )
     if col_clr.button("Clear Chat"):
         st.session_state.chat_history = []
@@ -47,16 +50,25 @@ with tab_chat:
     st.markdown("**Try regional/colloquial Marathi prompts that standard chatbots often miss:**")
     sample_cols = st.columns(3)
     sample_prompt = None
-    if sample_cols[0].button("Malvani: माका सांग खय जावचा आसा?"):
-        sample_prompt = "माका सांग खय जावचा आसा?"
+    if sample_cols[0].button("Malvani: माका आज गावाक जावचा आसा, पन बस खय भेटतली?"):
+        sample_prompt = "माका आज गावाक जावचा आसा, पन बस खय भेटतली?"
     if sample_cols[1].button("Varhadi: काऊन बे, आज काय करून राह्यलो?"):
         sample_prompt = "काऊन बे, आज काय करून राह्यलो?"
-    if sample_cols[2].button("Kolhapuri: लय भारी बेत हाय भाऊ!"):
-        sample_prompt = "लय भारी बेत हाय भाऊ, आज संध्याकाळी काय करायचं?"
+    if sample_cols[2].button("Ahirani: मना भाऊ आज गावाकडं गेला शे, तुना काय बेत हाय?"):
+        sample_prompt = "मना भाऊ आज गावाकडं गेला शे, तुना काय बेत हाय?"
 
     for msg in st.session_state.chat_history:
         with st.chat_message(msg["role"]):
-            st.markdown(msg["content"])
+            if msg["role"] == "assistant" and msg.get("compare"):
+                c_norm, c_wrap = st.columns(2)
+                with c_norm:
+                    st.markdown("**Normal Bot (Without Wrapper)**")
+                    st.write(msg["compare"]["normal_reply"])
+                with c_wrap:
+                    st.markdown("**MahaChat Wrapper (Dialect + Corpus Grounded)**")
+                    st.write(msg["content"])
+            else:
+                st.markdown(msg["content"])
             if msg["role"] == "assistant" and msg.get("meta"):
                 meta = msg["meta"]
                 with st.expander("Wrapper Grounding Inspector (What MahaChat Understood)"):
@@ -64,6 +76,8 @@ with tab_chat:
                         f"**Detected Region / Dialect:** {meta['detected_region']} / {meta['detected_dialect']} "
                         f"• **Latency:** {meta['latency_ms']} ms"
                     )
+                    if meta.get("interpreted_standard"):
+                        st.info(f"**Wrapper-Decoded Standard Marathi:** {meta['interpreted_standard']}")
                     if meta.get("glossary_matches"):
                         st.markdown("**Marathi Dialect Words Resolved:**")
                         st.table(pd.DataFrame(meta["glossary_matches"]))
@@ -80,12 +94,22 @@ with tab_chat:
             df = pd.DataFrame()
 
         wrapper = MarathiLLMWrapper(corpus_df=df, provider=chat_provider)
-        with st.spinner("MahaChat is grounding Marathi words & generating reply..."):
+        with st.spinner("Running MahaChat Wrapper..."):
             res = wrapper.chat(
                 user_message=user_msg,
                 history=st.session_state.chat_history[:-1],
                 use_corpus_grounding=use_grounding,
             )
+            compare_data = None
+            if compare_mode:
+                normal_res = wrapper.chat(
+                    user_message=user_msg,
+                    history=st.session_state.chat_history[:-1],
+                    use_corpus_grounding=False,
+                )
+                compare_data = {
+                    "normal_reply": normal_res.get("error") or normal_res["reply"],
+                }
 
         if res.get("error"):
             reply_text = f"Error from `{chat_provider}`: {res['error']}"
@@ -93,7 +117,7 @@ with tab_chat:
             reply_text = res["reply"]
 
         st.session_state.chat_history.append(
-            {"role": "assistant", "content": reply_text, "meta": res}
+            {"role": "assistant", "content": reply_text, "meta": res, "compare": compare_data}
         )
         st.rerun()
 
@@ -147,7 +171,7 @@ with tab_val:
 
 with tab_eval:
     st.subheader("Stage 6: Automated Task Evaluation on Modified MarathiNLP")
-    eval_provider = st.selectbox("Provider", ["gemini", "openai", "mock"], key="eval_prov")
+    eval_provider = st.selectbox("Provider", ["nvidia", "gemini", "openai", "mock"], key="eval_prov")
     eval_task = st.selectbox("Task", ["sentiment", "topic", "hate"], key="eval_task")
     sample_n = st.slider("Sample size", min_value=2, max_value=30, value=5)
     if st.button("Run Benchmark Evaluation"):
