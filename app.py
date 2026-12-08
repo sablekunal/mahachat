@@ -10,8 +10,8 @@ import streamlit as st
 sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
 
 from mahachat.benchmark_tasks import evaluate_classification_task
-from mahachat.config import L3CUBE_DATASETS, PROCESSED_DATA_DIR
-from mahachat.dataset_adapter import build_modified_corpus, load_processed_corpus
+from mahachat.config import CORPUS_LEVELS, L3CUBE_DATASETS, PROCESSED_DATA_DIR
+from mahachat.dataset_adapter import build_modified_corpus, load_corpus_by_level, load_processed_corpus
 from mahachat.llm_wrapper import MarathiLLMWrapper, SUPPORTED_TASKS
 from mahachat.validation import generate_validation_report
 
@@ -35,8 +35,15 @@ tab_chat, tab_corpus, tab_val, tab_eval = st.tabs(
 
 with tab_chat:
     st.subheader("Chat with MahaChat (Dialect & Marathi Word Understanding)")
-    col_p, col_g, col_cmp, col_clr = st.columns([2, 2, 2, 1])
+    col_p, col_lvl, col_g, col_cmp, col_clr = st.columns([1.6, 2.6, 1.8, 2.0, 1.0])
     chat_provider = col_p.selectbox("LLM Provider", ["nvidia", "gemini", "openai", "mock"], index=0, key="chat_prov")
+    corpus_level = col_lvl.selectbox(
+        "Corpus Level (A / B / C / D)",
+        options=list(CORPUS_LEVELS.keys()),
+        index=3,
+        format_func=lambda k: CORPUS_LEVELS[k]["label"],
+        key="chat_level",
+    )
     use_grounding = col_g.checkbox(
         "Enable MahaChat Wrapper", value=True, key="chat_ground"
     )
@@ -46,6 +53,7 @@ with tab_chat:
     if col_clr.button("Clear Chat"):
         st.session_state.chat_history = []
         st.rerun()
+    st.caption(f"Active Corpus: **{CORPUS_LEVELS[corpus_level]['label']}** — {CORPUS_LEVELS[corpus_level]['description']}")
 
     st.markdown("**Try regional/colloquial Marathi prompts that standard chatbots often miss:**")
     sample_cols = st.columns(3)
@@ -65,7 +73,8 @@ with tab_chat:
                     st.markdown("**Normal Bot (Without Wrapper)**")
                     st.write(msg["compare"]["normal_reply"])
                 with c_wrap:
-                    st.markdown("**MahaChat Wrapper (Dialect + Corpus Grounded)**")
+                    lvl_tag = f"Level {msg.get('meta', {}).get('corpus_level', 'D')}"
+                    st.markdown(f"**MahaChat Wrapper ({lvl_tag} Grounded)**")
                     st.write(msg["content"])
             else:
                 st.markdown(msg["content"])
@@ -73,6 +82,7 @@ with tab_chat:
                 meta = msg["meta"]
                 with st.expander("Wrapper Grounding Inspector (What MahaChat Understood)"):
                     st.write(
+                        f"**Corpus Level:** {meta.get('corpus_level', 'D')} • "
                         f"**Detected Region / Dialect:** {meta['detected_region']} / {meta['detected_dialect']} "
                         f"• **Latency:** {meta['latency_ms']} ms"
                     )
@@ -89,11 +99,11 @@ with tab_chat:
     if user_msg:
         st.session_state.chat_history.append({"role": "user", "content": user_msg})
         try:
-            df = load_processed_corpus()
+            df = load_corpus_by_level(corpus_level)
         except FileNotFoundError:
             df = pd.DataFrame()
 
-        wrapper = MarathiLLMWrapper(corpus_df=df, provider=chat_provider)
+        wrapper = MarathiLLMWrapper(corpus_df=df, provider=chat_provider, corpus_level=corpus_level)
         with st.spinner("Running MahaChat Wrapper..."):
             res = wrapper.chat(
                 user_message=user_msg,
@@ -171,13 +181,21 @@ with tab_val:
 
 with tab_eval:
     st.subheader("Stage 6: Automated Task Evaluation on Modified MarathiNLP")
-    eval_provider = st.selectbox("Provider", ["nvidia", "gemini", "openai", "mock"], key="eval_prov")
-    eval_task = st.selectbox("Task", ["sentiment", "topic", "hate"], key="eval_task")
+    col_e1, col_e2, col_e3 = st.columns([1.5, 2.5, 1.5])
+    eval_provider = col_e1.selectbox("Provider", ["nvidia", "gemini", "openai", "mock"], key="eval_prov")
+    eval_level = col_e2.selectbox(
+        "Corpus Level (A / B / C / D)",
+        options=list(CORPUS_LEVELS.keys()),
+        index=3,
+        format_func=lambda k: CORPUS_LEVELS[k]["label"],
+        key="eval_level",
+    )
+    eval_task = col_e3.selectbox("Task", ["sentiment", "topic", "hate"], key="eval_task")
     sample_n = st.slider("Sample size", min_value=2, max_value=30, value=5)
     if st.button("Run Benchmark Evaluation"):
         try:
-            df = load_processed_corpus()
-            wrapper = MarathiLLMWrapper(corpus_df=df, provider=eval_provider)
+            df = load_corpus_by_level(eval_level)
+            wrapper = MarathiLLMWrapper(corpus_df=df, provider=eval_provider, corpus_level=eval_level)
             with st.spinner("Evaluating..."):
                 rep = evaluate_classification_task(
                     wrapper=wrapper,

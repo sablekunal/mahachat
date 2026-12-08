@@ -60,8 +60,18 @@ class MarathiLLMWrapper:
         provider: Optional[str] = None,
         model: Optional[str] = None,
         feedback_log_path: Optional[Path] = None,
+        corpus_level: str = "D",
     ) -> None:
-        self.corpus_df = corpus_df if corpus_df is not None else pd.DataFrame()
+        self.corpus_level = corpus_level.strip().upper()
+        if corpus_df is not None:
+            self.corpus_df = corpus_df
+        else:
+            try:
+                from .dataset_adapter import load_corpus_by_level
+
+                self.corpus_df = load_corpus_by_level(self.corpus_level)
+            except Exception:
+                self.corpus_df = pd.DataFrame()
         self.provider = (provider or LLM_PROVIDER or "nvidia").lower()
         if model:
             self.model = model
@@ -82,12 +92,23 @@ class MarathiLLMWrapper:
         dialect: Optional[str] = None,
         top_k: int = 3,
         min_similarity: float = 0.05,
+        exclude_hate: bool = False,
     ) -> List[Dict[str, Any]]:
         """Retrieve relevant Marathi examples using TF-IDF char n-gram similarity."""
         if self.corpus_df.empty or "text" not in self.corpus_df.columns:
             return []
 
         df = self.corpus_df
+        if exclude_hate:
+            if "task" in df.columns:
+                safe_df = df[df["task"].astype(str).str.lower() != "hate"]
+                if not safe_df.empty:
+                    df = safe_df
+            if "original_label" in df.columns:
+                safe_df = df[~df["original_label"].astype(str).str.lower().isin({"hate", "offensive", "profane"})]
+                if not safe_df.empty:
+                    df = safe_df
+
         if task and "task" in df.columns:
             task_df = df[df["task"] == task]
             if not task_df.empty:
@@ -355,6 +376,7 @@ class MarathiLLMWrapper:
                     query=grounding["interpreted_standard"] or cleaned,
                     dialect=grounding["dialect"] if grounding["dialect_preserved"] else None,
                     top_k=top_k,
+                    exclude_hate=True,
                 )
                 if ex.get("similarity", 0.0) >= 0.08
             ]
@@ -384,18 +406,36 @@ class MarathiLLMWrapper:
                 history_lines.append(f"{role}: {turn.get('content', '')}")
             history_block = "\n".join(history_lines) if history_lines else "(New conversation)"
 
+            dialect_style_hints = {
+                "Malvani": "Use natural Malvani forms in your reply: माका (मला), तुका (तुला), आसा (आहे), खय (कुठे), न्हय (नाही), जावचा/येवचा.",
+                "Varhadi": "Use natural Varhadi forms in your reply: मले (मला), तुले (तुला), त्याले (त्याला), करून राह्यलो/राह्यली (करत आहे), काऊन (का), व्हतं (होतं).",
+                "Ahirani": "Use natural Ahirani forms in your reply: मना (माझा), तुना (तुझा), शे (आहे), शेत (आहेत), ऱ्हायना (करत आहे), जाईसन/करीसन.",
+                "Marathwada": "Use natural Marathwada forms in your reply: काहून (का), न्हाई (नाही), तेला (त्याला), लय (खूप), हुतं (होतं).",
+                "Kolhapuri": "Use natural Kolhapuri forms in your reply: लय भारी (खूप छान), हाय (आहे), व्हय (होय), न्हाय (नाही), लय (खूप).",
+            }
+            if grounding["dialect_preserved"] and grounding["dialect"] in dialect_style_hints:
+                dialect_reply_guidance = (
+                    f"- Reply directly AND naturally IN {grounding['dialect']} dialect (do NOT reply in stiff textbook Marathi). "
+                    f"{dialect_style_hints[grounding['dialect']]}"
+                )
+            else:
+                dialect_reply_guidance = "- Reply naturally and warmly in conversational Marathi."
+
             prompt = (
-                "You are MahaChat, a specialized Marathi AI Chatbot Wrapper.\n"
+                "You are MahaChat, a friendly Marathi AI Chatbot Wrapper.\n"
                 "Unlike a normal chatbot, you have a Marathi Dialect & Corpus Grounding Layer that decodes regional Marathi words.\n\n"
                 f"1. Original User Message ({grounding['dialect']} / {grounding['region']}): {cleaned}\n"
-                f"2. Wrapper-Decoded Standard Marathi Meaning: {grounding['interpreted_standard']}\n"
+                f"2. Internal Decoded Meaning (for your understanding only): {grounding['interpreted_standard']}\n"
                 f"3. Word-by-Word Dialect Glossary:\n{glossary_block}\n"
-                f"4. Relevant L3Cube-MarathiNLP Corpus Context:\n{corpus_block}\n"
+                f"4. Relevant Corpus Context:\n{corpus_block}\n"
                 f"5. Recent Conversation:\n{history_block}\n\n"
                 "Instructions:\n"
-                "- Use the Wrapper-Decoded Standard Marathi Meaning and Glossary to understand the user's EXACT intent.\n"
-                "- Do NOT ask the user to repeat or clarify dialect words that are already explained in the glossary.\n"
-                "- Reply directly, helpfully, and naturally in Marathi (respecting the user's regional tone where appropriate)."
+                "- Use the Internal Decoded Meaning and Glossary to understand the user's EXACT intent.\n"
+                "- Answer the user's question or respond to their statement directly (do NOT parrot or repeat their question back to them).\n"
+                "- Do NOT translate, echo the decoded meaning, or write prefixes like 'उत्तर:' or markdown headers.\n"
+                "- Do NOT ask the user to clarify dialect words that are already explained in the glossary.\n"
+                f"{dialect_reply_guidance}\n"
+                "- Keep your reply concise (1-3 natural sentences) and helpful."
             )
         else:
             # Ungrounded baseline (simulates standard LLM without MahaChat wrapper)
@@ -429,6 +469,7 @@ class MarathiLLMWrapper:
             "timestamp": datetime.now(timezone.utc).isoformat(),
             "provider": self.provider,
             "model": self.model,
+            "corpus_level": self.corpus_level,
             "task": "chat",
             "input": user_message,
             "grounded": use_corpus_grounding,

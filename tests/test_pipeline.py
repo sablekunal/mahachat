@@ -7,9 +7,9 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from mahachat.benchmark_tasks import evaluate_classification_task
-from mahachat.dataset_adapter import build_modified_corpus, load_processed_corpus
+from mahachat.dataset_adapter import build_modified_corpus, load_corpus_by_level, load_l3cube_dataset, load_processed_corpus
 from mahachat.llm_wrapper import MarathiLLMWrapper
-from mahachat.preprocessing import MarathiPreprocessor
+from mahachat.preprocessing import MarathiPreprocessor, classify_dialect_detailed
 from mahachat.validation import validate_corpus_dataframe
 
 
@@ -98,3 +98,49 @@ def test_llm_wrapper_mock_tasks_and_evaluation(tmp_path):
     eval_report = evaluate_classification_task(wrapper, df, task="sentiment", sample_size=2)
     assert eval_report["evaluated_count"] == 2
     assert eval_report["accuracy"] == 1.0
+
+
+def test_dialect_classifier_precision_and_no_substring_false_positives():
+    # Authentic regional dialect sentences
+    assert classify_dialect_detailed("माका आज गावाक जावचा आसा, पन बस खय भेटतली?")["dialect"] == "Malvani"
+    assert classify_dialect_detailed("काऊन बे, मले आज काहीच समजून राह्यलं नाही.")["dialect"] == "Varhadi"
+    assert classify_dialect_detailed("मना भाऊ आज गावाकडं गेला शे, तुना काय बेत हाय?")["dialect"] == "Ahirani"
+    assert classify_dialect_detailed("आज गाडी इतकी उशिरा काहून आली, काहीच कळत न्हाई.")["dialect"] == "Marathwada"
+    assert classify_dialect_detailed("कोल्हापूरचा रस्सा म्हणजे लय भारी विषय!")["dialect"] == "Kolhapuri"
+
+    # Standard Marathi sentences containing old substring traps must stay Standard Marathi
+    traps = [
+        "मात्र तो त्यात यशस्वी झालेला नाही.",
+        "चित्रपटाचा शेवटही गुंडाळण्यात आल्याचं जाणवतं.",
+        "हा प्रश्न आपल्या मनात घर करून राहतो.",
+        "राजकुमार राव आणि भाऊसाहेब यांचे काम उल्लेखनीय आहे.",
+        "सहाय्यक कलाकारांनी त्यांच्या भूमिकांचा अतिरेक केला.",
+        "ठाणे सत्र न्यायालयाचा निकाल आज जाहीर झाला.",
+        "दिवाळीत तेलाच्या पणत्या लावताना काळजी घ्या.",
+        "ज्ञान प्रबोधिनी दलाचा हा कौतुकास्पद उपक्रम आहे.",
+        "हाय स्पीड इलेक्ट्रिक स्कूटर कमी बजेटमध्ये लाँच झाली.",
+        "शेतकरी बांधवांसाठी राज्य सरकारने नवीन योजना जाहीर केली.",
+    ]
+    for sentence in traps:
+        res = classify_dialect_detailed(sentence)
+        assert res["dialect"] == "Standard Marathi", f"False positive on: {sentence} -> {res}"
+        assert res["dialect_preserved"] is False
+
+
+def test_sdml_real_dialect_loader_balanced():
+    records, src = load_l3cube_dataset("sdml", limit=25)
+    assert src == "sdml:sdml.ac.in/narrations"
+    assert len(records) == 25
+    dialects = {r["dialect"] for r in records}
+    assert dialects == {"Varhadi", "Malvani", "Ahirani", "Marathwada", "Kolhapuri"}
+
+
+def test_wrapper_corpus_levels_a_b_c_d(tmp_path):
+    for lvl in ("A", "B", "C", "D"):
+        df = load_corpus_by_level(lvl)
+        assert not df.empty, f"Level {lvl} returned empty DataFrame"
+        w = MarathiLLMWrapper(provider="mock", corpus_level=lvl, feedback_log_path=tmp_path / f"fb_{lvl}.jsonl")
+        res = w.chat("माका सांग खय जावचा आसा?")
+        assert res["error"] is None
+        assert res["corpus_level"] == lvl
+        assert res["detected_dialect"] == "Malvani"

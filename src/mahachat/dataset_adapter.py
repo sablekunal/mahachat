@@ -4,10 +4,19 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import re
 from typing import Any, Dict, List, Optional, Tuple
 import pandas as pd
 
-from .config import CORPUS_COLUMNS, L3CUBE_DATASETS, PROCESSED_DATA_DIR
+from .config import (
+    CORPUS_COLUMNS,
+    CORPUS_LEVELS,
+    L3CUBE_DATASETS,
+    PROCESSED_DATA_DIR,
+    RAW_DATA_DIR,
+    SDML_DISTRICT_TO_DIALECT,
+    SDML_NARRATIONS_URL,
+)
 from .preprocessing import MarathiPreprocessor, PreprocessingStats
 
 # Curated fallback samples (used only if HuggingFace is unreachable or in offline mode)
@@ -33,14 +42,92 @@ OFFLINE_SAMPLE_RECORDS: Dict[str, List[Dict[str, Any]]] = {
 }
 
 
+_SDML_PREFIX_RE = re.compile(r"^\s*<\d+>\s*")
+
+
+def load_sdml_narrations(limit: Optional[int] = 1000) -> Tuple[List[Dict[str, Any]], str]:
+    """Load real regional Marathi dialect sentences from SDML (sdml.ac.in/csv/narrations.csv)."""
+    raw_file = RAW_DATA_DIR / "sdml_narrations.csv"
+    if not raw_file.exists():
+        import requests
+
+        resp = requests.get(SDML_NARRATIONS_URL, timeout=30)
+        resp.raise_for_status()
+        raw_file.write_bytes(resp.content)
+
+    df = pd.read_csv(raw_file, low_memory=False)
+    dev_cols = [c for c in df.columns if c.endswith("_devnagari")]
+
+    # Bucket sentences by target dialect so all 5 regional dialects are represented evenly
+    buckets: Dict[str, List[Dict[str, Any]]] = {
+        "Varhadi": [],
+        "Malvani": [],
+        "Ahirani": [],
+        "Marathwada": [],
+        "Kolhapuri": [],
+    }
+
+    for row_idx, row in df.iterrows():
+        raw_dist = str(row.get("district") or "").strip().replace("\u0261", "g")
+        if raw_dist not in SDML_DISTRICT_TO_DIALECT:
+            continue
+        region, dialect = SDML_DISTRICT_TO_DIALECT[raw_dist]
+        taluka = str(row.get("taluka") or "").strip().replace("\u0261", "g")
+        village = str(row.get("village") or "").strip().replace("\u0261", "g")
+
+        for col in dev_cols:
+            val = row.get(col)
+            if pd.isna(val):
+                continue
+            sent = _SDML_PREFIX_RE.sub("", str(val)).strip()
+            if len(sent) < 10 or len(sent.split()) < 3:
+                continue
+            sent_num = col.split("_", 1)[0]
+            buckets[dialect].append(
+                {
+                    "id": f"sdml_{raw_dist.lower()}_{row_idx:04d}_{sent_num}",
+                    "text": sent,
+                    "region": region,
+                    "dialect": dialect,
+                    "original_label": f"{raw_dist}/{taluka}/{village}",
+                    "source_dataset": "sdml.ac.in/narrations",
+                    "task": "dialect_narration",
+                }
+            )
+
+    if limit is None:
+        combined = [rec for recs in buckets.values() for rec in recs]
+    else:
+        # Round-robin balanced selection across all 5 dialects
+        combined = []
+        per_dialect = max(limit // len(buckets), 1)
+        for recs in buckets.values():
+            combined.extend(recs[:per_dialect])
+        # Top up if limit isn't divisible by 5
+        idx = 0
+        dialect_names = list(buckets.keys())
+        while len(combined) < limit:
+            d = dialect_names[idx % len(dialect_names)]
+            pos = per_dialect + (idx // len(dialect_names))
+            if pos < len(buckets[d]):
+                combined.append(buckets[d][pos])
+            idx += 1
+            if idx > limit * 2:
+                break
+
+    return combined[:limit] if limit is not None else combined, "sdml:sdml.ac.in/narrations"
+
+
 def load_l3cube_dataset(
     dataset_key: str,
     split: str = "test",
     limit: Optional[int] = 200,
     allow_offline_fallback: bool = True,
 ) -> Tuple[List[Dict[str, Any]], str]:
-    """Load a dataset from l3cube-pune/MarathiNLP via Hugging Face, with offline fallback."""
+    """Load a dataset from l3cube-pune/MarathiNLP or SDML, with offline fallback."""
     key = dataset_key.lower()
+    if key == "sdml":
+        return load_sdml_narrations(limit=limit)
     if key not in L3CUBE_DATASETS:
         raise ValueError(f"Unknown dataset '{dataset_key}'. Available: {list(L3CUBE_DATASETS.keys())}")
 
@@ -50,23 +137,29 @@ def load_l3cube_dataset(
     label_col = meta["label_col"]
     label_map = meta["label_map"]
 
-    # 1. Try direct GitHub raw CSV from l3cube-pune/MarathiNLP if configured
+    # 1. Try direct GitHub raw CSV/XLSX from l3cube-pune/MarathiNLP if configured
     github_urls = meta.get("github_raw", {})
     if split in github_urls:
         try:
-            df_raw = pd.read_csv(github_urls[split])
-            if limit is not None:
-                df_raw = df_raw.head(limit)
+            raw_url = github_urls[split]
+            df_raw = pd.read_excel(raw_url) if raw_url.lower().endswith(".xlsx") else pd.read_csv(raw_url)
             # Normalize column lookup case-insensitively
             col_lookup = {c.lower(): c for c in df_raw.columns}
             actual_text_col = next(
-                (col_lookup[c] for c in (text_col.lower(), "marathi_sentence", "text", "tweet", "sentence", "headline", "news") if c in col_lookup),
+                (col_lookup[c] for c in (text_col.lower(), "marathi_text", "marathi_sentence", "text", "tweet", "sentence", "headline", "news") if c in col_lookup),
                 None,
             )
             actual_label_col = next(
                 (col_lookup[c] for c in (label_col.lower(), "label", "sentiment") if c in col_lookup),
                 None,
             )
+            if limit is not None:
+                if key == "mahahate" and actual_label_col and df_raw[actual_label_col].nunique() > 1:
+                    n_classes = df_raw[actual_label_col].nunique()
+                    per_cls = max(limit // n_classes, 1)
+                    df_raw = df_raw.groupby(actual_label_col, sort=False).head(per_cls).head(limit)
+                else:
+                    df_raw = df_raw.head(limit)
             records: List[Dict[str, Any]] = []
             for i, row in df_raw.iterrows():
                 text_val = row.get(actual_text_col, "") if actual_text_col else ""
@@ -197,4 +290,16 @@ def load_processed_corpus(path: Optional[Path] = None) -> pd.DataFrame:
         )
     if target.suffix.lower() == ".jsonl":
         return pd.read_json(target, lines=True)
+    return pd.read_csv(target, encoding="utf-8-sig")
+
+
+def load_corpus_by_level(level: str = "D") -> pd.DataFrame:
+    """Load corpus for wrapper mode Level A (Raw), B (Filtered), C (L3Cube+Hate), or D (Full 4+2)."""
+    lvl = level.strip().upper()
+    if lvl not in CORPUS_LEVELS:
+        raise ValueError(f"Unknown corpus level '{level}'. Choose from {list(CORPUS_LEVELS.keys())}")
+    target = CORPUS_LEVELS[lvl]["path"]
+    if not target.exists():
+        # Fall back to default processed corpus if specific level file hasn't been built yet
+        return load_processed_corpus()
     return pd.read_csv(target, encoding="utf-8-sig")

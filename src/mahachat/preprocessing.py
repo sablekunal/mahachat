@@ -8,9 +8,10 @@ import re
 import unicodedata
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-from .config import DIALECT_MARKERS
+from .config import DIALECT_MARKERS, DIALECT_RULES, DIALECT_SCORE_THRESHOLD, HIGH_LOANWORD_FOLLOWERS
 
 DEVANAGARI_RE = re.compile(r"[\u0900-\u097F]")
+DEVANAGARI_WORD_RE = re.compile(r"[\u0900-\u097F]+")
 ALPHA_RE = re.compile(r"[A-Za-z\u0900-\u097F]")
 URL_RE = re.compile(r"https?://\S+|www\.\S+", re.IGNORECASE)
 MENTION_RE = re.compile(r"@[A-Za-z0-9_]+")
@@ -69,22 +70,130 @@ def devanagari_ratio(text: str) -> float:
     return len(deva_chars) / len(alpha_chars)
 
 
+_TIER_WEIGHTS = {
+    "strong": 3.0,
+    "medium": 1.5,
+    "weak": 0.5,
+}
+
+
+def _compile_phrase_pattern(phrase: str) -> re.Pattern[str]:
+    """Compile a Devanagari word-boundary pattern that respects combining marks."""
+    escaped = re.escape(phrase)
+    return re.compile(rf"(?<![\u0900-\u097F]){escaped}(?![\u0900-\u097F])")
+
+
+_COMPILED_DIALECT_RULES: Dict[str, Dict[str, Any]] = {}
+for _dialect_name, _rule in DIALECT_RULES.items():
+    _single_words: Dict[str, float] = {}
+    _phrases: List[Tuple[str, re.Pattern[str], float]] = []
+    for _tier, _weight in _TIER_WEIGHTS.items():
+        for _marker in _rule.get(_tier, []):
+            _norm_marker = unicodedata.normalize("NFC", _marker).strip()
+            if " " in _norm_marker:
+                _phrases.append((_norm_marker, _compile_phrase_pattern(_norm_marker), _weight))
+            else:
+                # Keep highest weight if a marker appears in multiple tiers
+                _single_words[_norm_marker] = max(_single_words.get(_norm_marker, 0.0), _weight)
+    _COMPILED_DIALECT_RULES[_dialect_name] = {
+        "region": _rule["region"],
+        "single_words": _single_words,
+        "phrases": _phrases,
+    }
+
+
+def classify_dialect_detailed(
+    text: str,
+    hint_region: Optional[str] = None,
+    hint_dialect: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Classify Marathi dialect using Devanagari word-boundary & weighted evidence scoring."""
+    if hint_dialect and hint_dialect.lower() not in ("", "standard", "standard marathi", "unknown"):
+        region = hint_region or DIALECT_MARKERS.get(hint_dialect, {}).get("region", "Maharashtra")
+        return {
+            "region": region,
+            "dialect": hint_dialect,
+            "dialect_preserved": True,
+            "score": DIALECT_SCORE_THRESHOLD,
+            "confidence": 1.0,
+            "matched_markers": [f"hint:{hint_dialect}"],
+            "all_scores": {hint_dialect: DIALECT_SCORE_THRESHOLD},
+        }
+
+    norm_text = MULTI_SPACE_RE.sub(" ", ZERO_WIDTH_RE.sub("", unicodedata.normalize("NFC", text))).strip()
+    word_tokens = set(DEVANAGARI_WORD_RE.findall(norm_text))
+
+    scores: Dict[str, float] = {}
+    matched_by_dialect: Dict[str, List[str]] = {}
+
+    for dialect_name, compiled in _COMPILED_DIALECT_RULES.items():
+        score = 0.0
+        matched: List[str] = []
+
+        for word, weight in compiled["single_words"].items():
+            if word in word_tokens:
+                score += weight
+                matched.append(word)
+
+        for phrase, pattern, weight in compiled["phrases"]:
+            if pattern.search(norm_text):
+                score += weight
+                matched.append(phrase)
+
+        # Contextual rule for Kolhapuri copula "हाय" (exclude English loanword "High <noun>")
+        if dialect_name == "Kolhapuri" and "हाय" in word_tokens:
+            raw_tokens = DEVANAGARI_WORD_RE.findall(norm_text)
+            for idx_tok, tok in enumerate(raw_tokens):
+                if tok == "हाय":
+                    next_tok = raw_tokens[idx_tok + 1] if idx_tok + 1 < len(raw_tokens) else ""
+                    if next_tok in HIGH_LOANWORD_FOLLOWERS:
+                        continue
+                    # Clause-final "हाय" (e.g. "... काय बेत हाय?") is strong Kolhapuri
+                    if re.search(r"(?<![\u0900-\u097F])हाय(?=\s*(?:[?!।.,]|$))", norm_text):
+                        score += 3.0
+                    else:
+                        score += 1.5
+                    matched.append("हाय")
+                    break
+
+        if score > 0.0:
+            scores[dialect_name] = round(score, 2)
+            matched_by_dialect[dialect_name] = matched
+
+    if scores:
+        best_dialect = max(scores, key=lambda d: (scores[d], len(matched_by_dialect[d])))
+        best_score = scores[best_dialect]
+        if best_score >= DIALECT_SCORE_THRESHOLD:
+            confidence = round(min(best_score / 6.0, 1.0), 3)
+            return {
+                "region": _COMPILED_DIALECT_RULES[best_dialect]["region"],
+                "dialect": best_dialect,
+                "dialect_preserved": True,
+                "score": best_score,
+                "confidence": confidence,
+                "matched_markers": matched_by_dialect[best_dialect],
+                "all_scores": scores,
+            }
+
+    return {
+        "region": hint_region or "Standard / Pan-Maharashtra",
+        "dialect": "Standard Marathi",
+        "dialect_preserved": False,
+        "score": 0.0,
+        "confidence": 1.0 if not scores else round(1.0 - min(max(scores.values()) / DIALECT_SCORE_THRESHOLD, 0.99), 3),
+        "matched_markers": [],
+        "all_scores": scores,
+    }
+
+
 def detect_dialect_and_region(
     text: str,
     hint_region: Optional[str] = None,
     hint_dialect: Optional[str] = None,
 ) -> Tuple[str, str, bool]:
     """Detect regional Marathi dialect markers; return (region, dialect, dialect_preserved)."""
-    if hint_dialect and hint_dialect.lower() not in ("", "standard", "unknown"):
-        region = hint_region or "Maharashtra"
-        return region, hint_dialect, True
-
-    for dialect_name, info in DIALECT_MARKERS.items():
-        for marker in info["markers"]:
-            if marker in text:
-                return info["region"], dialect_name, True
-
-    return hint_region or "Standard / Pan-Maharashtra", "Standard Marathi", False
+    res = classify_dialect_detailed(text, hint_region=hint_region, hint_dialect=hint_dialect)
+    return res["region"], res["dialect"], res["dialect_preserved"]
 
 
 def normalize_unicode_and_whitespace(text: str, preserve_dialect: bool = False) -> str:
@@ -107,7 +216,8 @@ def normalize_unicode_and_whitespace(text: str, preserve_dialect: bool = False) 
 
 def classify_sentence_type(text: str, default_type: str = "declarative") -> str:
     """Infer sentence_type from punctuation and structure."""
-    if "?" in text or text.endswith(("का", "काय", "कसे", "कोण", "कुठे", "केव्हा")):
+    stripped = text.strip().rstrip(".।!")
+    if "?" in text or stripped.endswith(("का", "काय", "कसे", "कसा", "कशी", "कोण", "कुठे", "केव्हा", "काऊन", "काहून", "खय")):
         return "interrogative"
     if "!" in text:
         return "exclamatory"

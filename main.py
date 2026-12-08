@@ -11,7 +11,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
 
 from mahachat.benchmark_tasks import evaluate_classification_task
-from mahachat.dataset_adapter import build_modified_corpus, load_processed_corpus
+from mahachat.dataset_adapter import build_modified_corpus, load_corpus_by_level, load_processed_corpus
 from mahachat.llm_wrapper import MarathiLLMWrapper, SUPPORTED_TASKS
 from mahachat.validation import generate_validation_report
 
@@ -27,8 +27,8 @@ def main() -> None:
     p_prep.add_argument(
         "--datasets",
         nargs="+",
-        default=["mahasent", "mahanews", "mahahate"],
-        help="L3Cube dataset keys (mahasent, mahanews, mahahate, mahaemotions, mahasum)",
+        default=["mahasent", "mahanews", "sdml"],
+        help="Dataset keys (mahasent, mahanews, mahahate, mahaemotions, mahasum, sdml)",
     )
     p_prep.add_argument("--split", default="test", help="Dataset split (train/test/validation)")
     p_prep.add_argument("--limit", type=int, default=50, help="Max rows per dataset")
@@ -45,6 +45,7 @@ def main() -> None:
     p_ask.add_argument("--input", required=True, help="Marathi or English input text")
     p_ask.add_argument("--provider", default=None, help="gemini | openai | mock")
     p_ask.add_argument("--dialect", default=None, help="Optional target dialect")
+    p_ask.add_argument("--level", choices=["A", "B", "C", "D"], default="D", help="Corpus level (A=Raw, B=Filtered, C=L3Cube+Hate, D=Full)")
     p_ask.add_argument("--no-grounding", action="store_true", help="Disable corpus grounding")
 
     # 4. evaluate
@@ -52,6 +53,7 @@ def main() -> None:
     p_eval.add_argument("--task", default="sentiment", choices=["sentiment", "topic", "hate"])
     p_eval.add_argument("--sample-size", type=int, default=10)
     p_eval.add_argument("--provider", default=None, help="gemini | openai | mock")
+    p_eval.add_argument("--level", choices=["A", "B", "C", "D"], default="D", help="Corpus level (A=Raw, B=Filtered, C=L3Cube+Hate, D=Full)")
     p_eval.add_argument("--no-grounding", action="store_true")
 
     args = parser.parse_args()
@@ -73,10 +75,10 @@ def main() -> None:
 
     elif args.command == "ask":
         try:
-            df = load_processed_corpus()
+            df = load_corpus_by_level(args.level)
         except FileNotFoundError:
             df = None
-        wrapper = MarathiLLMWrapper(corpus_df=df, provider=args.provider)
+        wrapper = MarathiLLMWrapper(corpus_df=df, provider=args.provider, corpus_level=args.level)
         res = wrapper.run_task(
             task=args.task,
             user_input=args.input,
@@ -86,8 +88,8 @@ def main() -> None:
         print(json.dumps(res, indent=2, ensure_ascii=False))
 
     elif args.command == "evaluate":
-        df = load_processed_corpus()
-        wrapper = MarathiLLMWrapper(corpus_df=df, provider=args.provider)
+        df = load_corpus_by_level(args.level)
+        wrapper = MarathiLLMWrapper(corpus_df=df, provider=args.provider, corpus_level=args.level)
         report = evaluate_classification_task(
             wrapper=wrapper,
             corpus_df=df,

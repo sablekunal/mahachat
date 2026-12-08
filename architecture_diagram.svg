@@ -1,0 +1,219 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 920" width="1400" height="920" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#334155"/>
+    </marker>
+    <marker id="arrow-dashed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#b45309"/>
+    </marker>
+    <filter id="shadow" x="-2%" y="-2%" width="104%" height="106%">
+      <feDropShadow dx="0" dy="2" stdDeviation="2.5" flood-color="#0f172a" flood-opacity="0.08"/>
+    </filter>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1400" height="920" fill="#f8fafc"/>
+
+  <!-- Title -->
+  <text x="700" y="38" text-anchor="middle" font-size="22" font-weight="700" fill="#0f172a">
+    MahaChat — Complete System Architecture
+  </text>
+  <text x="700" y="62" text-anchor="middle" font-size="13" fill="#475569">
+    Marathi Corpus Creation, Dialect-Preserving Preprocessing, Benchmarking &amp; Corpus-Grounded LLM Wrapper (TY_CS-J08)
+  </text>
+
+  <!-- ==================== LAYER 1: DATA SOURCES ==================== -->
+  <rect x="40" y="84" width="1320" height="122" rx="12" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.5"/>
+  <text x="58" y="106" font-size="12" font-weight="700" fill="#1d4ed8" letter-spacing="0.6">
+    1. INPUT &amp; DATA SOURCES (STAGE 3)
+  </text>
+
+  <!-- Source 1 -->
+  <rect x="60" y="118" width="400" height="72" rx="8" fill="#ffffff" stroke="#60a5fa" stroke-width="1.5" filter="url(#shadow)"/>
+  <text x="260" y="140" text-anchor="middle" font-size="14" font-weight="700" fill="#1e293b">L3Cube-MarathiNLP Datasets</text>
+  <text x="260" y="160" text-anchor="middle" font-size="11.5" fill="#475569">MahaSent-MR, MahaNews (SHC), MahaHate,</text>
+  <text x="260" y="177" text-anchor="middle" font-size="11.5" fill="#475569">MahaEmotions, MahaSum (GitHub / HuggingFace)</text>
+
+  <!-- Source 2 -->
+  <rect x="500" y="118" width="400" height="72" rx="8" fill="#ffffff" stroke="#60a5fa" stroke-width="1.5" filter="url(#shadow)"/>
+  <text x="700" y="140" text-anchor="middle" font-size="14" font-weight="700" fill="#1e293b">Native-Speaker Crowdsourcing</text>
+  <text x="700" y="160" text-anchor="middle" font-size="11.5" fill="#475569">Collection Website &amp; Google Forms across Maharashtra</text>
+  <text x="700" y="177" text-anchor="middle" font-size="11.5" fill="#475569">District/dialect metadata + DPDPA 2023 consent</text>
+
+  <!-- Source 3 -->
+  <rect x="940" y="118" width="400" height="72" rx="8" fill="#ffffff" stroke="#60a5fa" stroke-width="1.5" filter="url(#shadow)"/>
+  <text x="1140" y="140" text-anchor="middle" font-size="14" font-weight="700" fill="#1e293b">Custom Regional Files</text>
+  <text x="1140" y="160" text-anchor="middle" font-size="11.5" fill="#475569">Optional CSV / JSONL inputs with explicit</text>
+  <text x="1140" y="177" text-anchor="middle" font-size="11.5" fill="#475569">region, dialect &amp; sentence_type tags</text>
+
+  <!-- Arrows from Layer 1 to Layer 2 -->
+  <line x1="260" y1="190" x2="260" y2="236" stroke="#334155" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <line x1="700" y1="190" x2="700" y2="236" stroke="#334155" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <line x1="1140" y1="190" x2="1140" y2="236" stroke="#334155" stroke-width="1.8" marker-end="url(#arrow)"/>
+
+  <!-- ==================== LAYER 2: PREPROCESSING & DIALECT PRESERVATION ==================== -->
+  <rect x="40" y="240" width="1320" height="162" rx="12" fill="#fffbeb" stroke="#fcd34d" stroke-width="1.5"/>
+  <text x="58" y="262" font-size="12" font-weight="700" fill="#b45309" letter-spacing="0.6">
+    2. CORPUS ADAPTER, PREPROCESSING &amp; DIALECT-PRESERVATION PIPELINE (STAGES 2 &amp; 4)
+  </text>
+
+  <!-- Step 2.1 -->
+  <rect x="60" y="276" width="228" height="110" rx="8" fill="#ffffff" stroke="#f59e0b" stroke-width="1.5" filter="url(#shadow)"/>
+  <text x="174" y="298" text-anchor="middle" font-size="13" font-weight="700" fill="#1e293b">Corpus Adapter</text>
+  <text x="174" y="317" text-anchor="middle" font-size="11" fill="#475569">dataset_adapter.py</text>
+  <text x="174" y="338" text-anchor="middle" font-size="11" fill="#334155">Maps heterogeneous columns</text>
+  <text x="174" y="354" text-anchor="middle" font-size="11" fill="#334155">Retains raw_text &amp; original_label</text>
+  <text x="174" y="370" text-anchor="middle" font-size="11" fill="#334155">Sets source_dataset &amp; task</text>
+
+  <line x1="288" y1="331" x2="318" y2="331" stroke="#334155" stroke-width="1.8" marker-end="url(#arrow)"/>
+
+  <!-- Step 2.2 -->
+  <rect x="322" y="276" width="228" height="110" rx="8" fill="#ffffff" stroke="#f59e0b" stroke-width="1.5" filter="url(#shadow)"/>
+  <text x="436" y="298" text-anchor="middle" font-size="13" font-weight="700" fill="#1e293b">Primary Filtering</text>
+  <text x="436" y="317" text-anchor="middle" font-size="11" fill="#475569">preprocessing.py</text>
+  <text x="436" y="338" text-anchor="middle" font-size="11" fill="#334155">Drop empty (&lt;5 chars) &amp; spam</text>
+  <text x="436" y="354" text-anchor="middle" font-size="11" fill="#334155">Devanagari ratio (ρ ≥ 0.35)</text>
+  <text x="436" y="370" text-anchor="middle" font-size="11" fill="#334155">Offensive lexicon safeguard</text>
+
+  <line x1="550" y1="331" x2="580" y2="331" stroke="#334155" stroke-width="1.8" marker-end="url(#arrow)"/>
+
+  <!-- Step 2.3 -->
+  <rect x="584" y="276" width="228" height="110" rx="8" fill="#ffffff" stroke="#f59e0b" stroke-width="1.5" filter="url(#shadow)"/>
+  <text x="698" y="298" text-anchor="middle" font-size="13" font-weight="700" fill="#1e293b">Deduplication</text>
+  <text x="698" y="317" text-anchor="middle" font-size="11" fill="#475569">Exact + Near-Duplicate</text>
+  <text x="698" y="338" text-anchor="middle" font-size="11" fill="#334155">SHA-256 exact match removal</text>
+  <text x="698" y="354" text-anchor="middle" font-size="11" fill="#334155">4-gram Jaccard (J ≥ 0.88)</text>
+  <text x="698" y="370" text-anchor="middle" font-size="11" fill="#334155">300-record sliding window</text>
+
+  <line x1="812" y1="331" x2="842" y2="331" stroke="#334155" stroke-width="1.8" marker-end="url(#arrow)"/>
+
+  <!-- Step 2.4 -->
+  <rect x="846" y="276" width="228" height="110" rx="8" fill="#ffffff" stroke="#f59e0b" stroke-width="1.5" filter="url(#shadow)"/>
+  <text x="960" y="298" text-anchor="middle" font-size="13" font-weight="700" fill="#1e293b">Text Normalisation</text>
+  <text x="960" y="317" text-anchor="middle" font-size="11" fill="#475569">Encoding &amp; Cleanup</text>
+  <text x="960" y="338" text-anchor="middle" font-size="11" fill="#334155">Unicode NFC standardisation</text>
+  <text x="960" y="354" text-anchor="middle" font-size="11" fill="#334155">Strip URLs, @mentions, ZW chars</text>
+  <text x="960" y="370" text-anchor="middle" font-size="11" fill="#334155">Whitespace &amp; punctuation cleanup</text>
+
+  <line x1="1074" y1="331" x2="1104" y2="331" stroke="#334155" stroke-width="1.8" marker-end="url(#arrow)"/>
+
+  <!-- Step 2.5 -->
+  <rect x="1108" y="276" width="232" height="110" rx="8" fill="#fef3c7" stroke="#d97706" stroke-width="1.8" filter="url(#shadow)"/>
+  <text x="1224" y="298" text-anchor="middle" font-size="13" font-weight="700" fill="#92400e">Dialect Branch</text>
+  <text x="1224" y="317" text-anchor="middle" font-size="11" fill="#92400e">Preservation Logic</text>
+  <text x="1224" y="338" text-anchor="middle" font-size="11" fill="#78350f">Varhadi, Malvani, Ahirani,</text>
+  <text x="1224" y="354" text-anchor="middle" font-size="11" fill="#78350f">Marathwada, Kolhapuri</text>
+  <text x="1224" y="370" text-anchor="middle" font-size="11" fill="#78350f">Sets dialect_preserved = True</text>
+
+  <!-- Arrow from Layer 2 to Layer 3 -->
+  <line x1="360" y1="402" x2="360" y2="440" stroke="#334155" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <line x1="1040" y1="402" x2="1040" y2="440" stroke="#334155" stroke-width="1.8" marker-end="url(#arrow)"/>
+
+  <!-- ==================== LAYER 3: SCHEMA EXPORT & VALIDATION ==================== -->
+  <!-- Left: 12-Field Corpus Export -->
+  <rect x="40" y="444" width="640" height="140" rx="12" fill="#ecfdf5" stroke="#6ee7b7" stroke-width="1.5" filter="url(#shadow)"/>
+  <text x="58" y="467" font-size="12" font-weight="700" fill="#047857" letter-spacing="0.6">
+    3A. STANDARDISED CORPUS &amp; SCHEMA EXPORT (12 FIELDS)
+  </text>
+  <rect x="58" y="480" width="604" height="52" rx="6" fill="#ffffff" stroke="#34d399" stroke-width="1"/>
+  <text x="360" y="501" text-anchor="middle" font-size="11.5" font-weight="600" fill="#0f172a">
+    id, text, raw_text, region, dialect, sentence_type,
+  </text>
+  <text x="360" y="520" text-anchor="middle" font-size="11.5" font-weight="600" fill="#0f172a">
+    quality_score [0,1], language_category, dialect_preserved, source_dataset, task, original_label
+  </text>
+  <text x="360" y="556" text-anchor="middle" font-size="12" fill="#065f46" font-weight="600">
+    Exports: data/processed/marathi_modified_corpus.csv (utf-8-sig) &amp; .jsonl (UTF-8)
+  </text>
+  <text x="360" y="574" text-anchor="middle" font-size="11" fill="#047857">
+    1,000 raw L3Cube test records → 998 valid records (99.8% clean, 36.77% dialect-tagged)
+  </text>
+
+  <!-- Arrow from 3A to 3B -->
+  <line x1="680" y1="514" x2="716" y2="514" stroke="#334155" stroke-width="1.8" marker-end="url(#arrow)"/>
+
+  <!-- Right: Validation & Benchmarking -->
+  <rect x="720" y="444" width="640" height="140" rx="12" fill="#fdf2f8" stroke="#f9a8d4" stroke-width="1.5" filter="url(#shadow)"/>
+  <text x="738" y="467" font-size="12" font-weight="700" fill="#be185d" letter-spacing="0.6">
+    3B. VALIDATION &amp; BENCHMARKING (STAGES 5 &amp; 6 — validation.py)
+  </text>
+  <rect x="738" y="480" width="292" height="88" rx="6" fill="#ffffff" stroke="#f472b6" stroke-width="1"/>
+  <text x="884" y="500" text-anchor="middle" font-size="12" font-weight="700" fill="#1e293b">Automated Correctness Checks</text>
+  <text x="884" y="519" text-anchor="middle" font-size="11" fill="#475569">• 12-column schema completeness</text>
+  <text x="884" y="536" text-anchor="middle" font-size="11" fill="#475569">• Unicode NFC &amp; 0 nulls / 0 dups</text>
+  <text x="884" y="553" text-anchor="middle" font-size="11" fill="#475569">• quality_score ∈ [0, 1]</text>
+
+  <rect x="1046" y="480" width="296" height="88" rx="6" fill="#ffffff" stroke="#f472b6" stroke-width="1"/>
+  <text x="1194" y="500" text-anchor="middle" font-size="12" font-weight="700" fill="#1e293b">Metrics &amp; Baselines</text>
+  <text x="1194" y="519" text-anchor="middle" font-size="11" fill="#475569">• Clean-data %, DRR, TTR (0.5247)</text>
+  <text x="1194" y="536" text-anchor="middle" font-size="11" fill="#475569">• AI4Bharat IndicNLP (mr)</text>
+  <text x="1194" y="553" text-anchor="middle" font-size="11" fill="#475569">• L3Cube-MahaCorpus</text>
+
+  <!-- Arrow from Layer 3A to Layer 4 -->
+  <line x1="360" y1="584" x2="360" y2="624" stroke="#334155" stroke-width="1.8" marker-end="url(#arrow)"/>
+
+  <!-- ==================== LAYER 4: CORPUS-GROUNDED LLM WRAPPER ==================== -->
+  <rect x="40" y="628" width="1320" height="174" rx="12" fill="#eef2ff" stroke="#a5b4fc" stroke-width="1.5"/>
+  <text x="58" y="650" font-size="12" font-weight="700" fill="#4338ca" letter-spacing="0.6">
+    4. CORPUS-GROUNDED AI CHATBOT WRAPPER &amp; INTERFACES (STAGE 6 — llm_wrapper.py)
+  </text>
+
+  <!-- 4.1 -->
+  <rect x="60" y="664" width="290" height="120" rx="8" fill="#ffffff" stroke="#818cf8" stroke-width="1.5" filter="url(#shadow)"/>
+  <text x="205" y="686" text-anchor="middle" font-size="13" font-weight="700" fill="#1e293b">Word &amp; Dialect Grounding</text>
+  <text x="205" y="704" text-anchor="middle" font-size="11" fill="#4f46e5">extract_word_grounding()</text>
+  <text x="205" y="724" text-anchor="middle" font-size="11" fill="#334155">Detects region &amp; dialect</text>
+  <text x="205" y="741" text-anchor="middle" font-size="11" fill="#334155">Resolves MARATHI_WORD_GLOSSARY</text>
+  <text x="205" y="758" text-anchor="middle" font-size="11" fill="#334155">Builds interpreted_standard</text>
+  <text x="205" y="774" text-anchor="middle" font-size="10.5" fill="#64748b">(e.g., माका→मला, खय→कुठे)</text>
+
+  <line x1="350" y1="724" x2="380" y2="724" stroke="#334155" stroke-width="1.8" marker-end="url(#arrow)"/>
+
+  <!-- 4.2 -->
+  <rect x="384" y="664" width="290" height="120" rx="8" fill="#ffffff" stroke="#818cf8" stroke-width="1.5" filter="url(#shadow)"/>
+  <text x="529" y="686" text-anchor="middle" font-size="13" font-weight="700" fill="#1e293b">TF-IDF Corpus Retrieval</text>
+  <text x="529" y="704" text-anchor="middle" font-size="11" fill="#4f46e5">retrieve_corpus_examples()</text>
+  <text x="529" y="724" text-anchor="middle" font-size="11" fill="#334155">Filter by task &amp; dialect</text>
+  <text x="529" y="741" text-anchor="middle" font-size="11" fill="#334155">char_wb (3–5) TF-IDF cosine sim</text>
+  <text x="529" y="758" text-anchor="middle" font-size="11" fill="#334155">Threshold s ≥ 0.08, top-k = 3</text>
+  <text x="529" y="774" text-anchor="middle" font-size="10.5" fill="#64748b">Ranked by 10s + quality_score</text>
+
+  <line x1="674" y1="724" x2="704" y2="724" stroke="#334155" stroke-width="1.8" marker-end="url(#arrow)"/>
+
+  <!-- 4.3 -->
+  <rect x="708" y="664" width="300" height="120" rx="8" fill="#ffffff" stroke="#818cf8" stroke-width="1.5" filter="url(#shadow)"/>
+  <text x="858" y="686" text-anchor="middle" font-size="13" font-weight="700" fill="#1e293b">Global LLM Providers</text>
+  <text x="858" y="704" text-anchor="middle" font-size="11" fill="#4f46e5">chat() &amp; run_task()</text>
+  <text x="858" y="724" text-anchor="middle" font-size="11" font-weight="600" fill="#0f172a">• NVIDIA NIM (Default): nemotron-3.5-bolt-e4b</text>
+  <text x="858" y="741" text-anchor="middle" font-size="11" fill="#334155">• Gemini: 3.5-flash-lite (+ 429 fallback)</text>
+  <text x="858" y="758" text-anchor="middle" font-size="11" fill="#334155">• OpenAI: gpt-4o-mini (temp 0.2)</text>
+  <text x="858" y="774" text-anchor="middle" font-size="11" fill="#64748b">• Mock mode (offline pytest)</text>
+
+  <line x1="1008" y1="724" x2="1038" y2="724" stroke="#334155" stroke-width="1.8" marker-end="url(#arrow)"/>
+
+  <!-- 4.4 -->
+  <rect x="1042" y="664" width="298" height="120" rx="8" fill="#ffffff" stroke="#818cf8" stroke-width="1.5" filter="url(#shadow)"/>
+  <text x="1191" y="686" text-anchor="middle" font-size="13" font-weight="700" fill="#1e293b">Interfaces &amp; Evaluator</text>
+  <text x="1191" y="704" text-anchor="middle" font-size="11" fill="#4f46e5">app.py • main.py • benchmark_tasks.py</text>
+  <text x="1191" y="724" text-anchor="middle" font-size="11" fill="#334155">• Streamlit UI (Normal vs Wrapper)</text>
+  <text x="1191" y="741" text-anchor="middle" font-size="11" fill="#334155">• CLI: preprocess, validate, ask, eval</text>
+  <text x="1191" y="758" text-anchor="middle" font-size="11" fill="#334155">• 7 Tasks: chat, gen, qa, sent, topic, hate, sum</text>
+  <text x="1191" y="774" text-anchor="middle" font-size="10.5" fill="#64748b">• Accuracy &amp; Macro-F1 evaluator</text>
+
+  <!-- ==================== LAYER 5: FEEDBACK LOOP ==================== -->
+  <line x1="858" y1="784" x2="858" y2="830" stroke="#b45309" stroke-width="1.8" stroke-dasharray="6,4" marker-end="url(#arrow-dashed)"/>
+
+  <rect x="330" y="834" width="740" height="62" rx="10" fill="#fef3c7" stroke="#d97706" stroke-width="1.6" filter="url(#shadow)"/>
+  <text x="700" y="858" text-anchor="middle" font-size="13" font-weight="700" fill="#92400e">
+    5. Validation Feedback Loop (outputs/wrapper_feedback.jsonl)
+  </text>
+  <text x="700" y="878" text-anchor="middle" font-size="11.5" fill="#78350f">
+    Logs latency, retrieved examples, dialect matches &amp; failure cases → refines filtering, dialect markers &amp; glossary rules
+  </text>
+
+  <!-- Dashed feedback curve back to Layer 2 -->
+  <path d="M 330 865 L 18 865 L 18 331 L 56 331" fill="none" stroke="#b45309" stroke-width="2" stroke-dasharray="6,4" marker-end="url(#arrow-dashed)"/>
+  <text x="26" y="610" transform="rotate(-90 26 610)" text-anchor="middle" font-size="11.5" font-weight="700" fill="#b45309">
+    Feedback Loop: Refine Cleaning &amp; Dialect Rules
+  </text>
+</svg>
