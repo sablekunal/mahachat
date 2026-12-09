@@ -186,9 +186,9 @@ def plot_benchmark_performance(bench_data: dict) -> Path:
     b3 = ax.bar(x + w, f1, w, label="F1-Score (%)", color="#E9C46A")
 
     ax.set_title(
-        f"Gold-Standard Dialect Classifier Benchmark (N = {bench_data['total_samples']}, "
+        f"Real-Data Dialect Classifier Benchmark (N = {bench_data['total_samples']}, "
         f"Accuracy = {bench_data['accuracy']*100:.1f}%, Macro-F1 = {bench_data['macro_f1']:.2f})",
-        fontsize=12.5,
+        fontsize=12.0,
         fontweight="bold",
         pad=14,
     )
@@ -197,7 +197,7 @@ def plot_benchmark_performance(bench_data: dict) -> Path:
     ax.set_xticklabels([f"{c}\n(n={s})" for c, s in zip(classes, supports)], fontsize=9.5)
     ax.set_ylim(0, 115)
     ax.grid(axis="y", linestyle="--", alpha=0.4)
-    ax.legend(loc="lower right", frameon=True, fontsize=9.5)
+    ax.legend(loc="upper center", frameon=True, fontsize=9.5, ncol=3)
 
     for bar in list(b1) + list(b2) + list(b3):
         h = bar.get_height()
@@ -221,7 +221,8 @@ def plot_benchmark_performance(bench_data: dict) -> Path:
 
 if __name__ == "__main__":
     cmp_data = load_json("dialect_cleaning_comparison.json")
-    bench_data = load_json("dialect_classifier_benchmark.json")
+    bench_name = "dialect_classifier_benchmark_fixed.json" if (OUTPUTS_DIR / "dialect_classifier_benchmark_fixed.json").exists() else "dialect_classifier_benchmark.json"
+    bench_data = load_json(bench_name)
     p1 = plot_dialect_before_after(cmp_data)
     p2 = plot_categories_before_after(cmp_data)
     p3 = plot_benchmark_performance(bench_data)

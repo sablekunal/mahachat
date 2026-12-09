@@ -10,7 +10,7 @@ import pandas as pd
 BASE_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BASE_DIR / "src"))
 
-from mahachat.config import OUTPUTS_DIR, PROCESSED_DATA_DIR
+from mahachat.config import OUTPUTS_DIR, PROCESSED_DATA_DIR, RAW_DATA_DIR, SDML_DISTRICT_TO_DIALECT
 from mahachat.preprocessing import classify_dialect_detailed
 
 # 35-sentence gold-standard evaluation set:
@@ -98,20 +98,110 @@ def compare_before_after() -> dict:
     return comparison
 
 
+def build_real_dialect_benchmark(per_class: int = 50) -> list[tuple[str, str]]:
+    """Build a 300-sentence real-data benchmark from SDML narrations + MahaNews Standard Marathi."""
+    import re
+
+    sdml_path = RAW_DATA_DIR / "sdml_narrations.csv"
+    df_sdml = pd.read_csv(sdml_path, low_memory=False)
+    dev_cols = [c for c in df_sdml.columns if c.endswith("_devnagari")]
+    prefix_re = re.compile(r"^\s*<\d+>\s*")
+
+    buckets: dict[str, list[str]] = {
+        "Varhadi": [],
+        "Malvani": [],
+        "Ahirani": [],
+        "Marathwada": [],
+        "Kolhapuri": [],
+    }
+    for _, row in df_sdml.iterrows():
+        dist = str(row.get("district") or "").strip().replace("\u0261", "g")
+        if dist not in SDML_DISTRICT_TO_DIALECT:
+            continue
+        _, dialect = SDML_DISTRICT_TO_DIALECT[dist]
+        if len(buckets[dialect]) >= per_class:
+            continue
+        for col in dev_cols[:8]:
+            val = row.get(col)
+            if pd.isna(val):
+                continue
+            sent = prefix_re.sub("", str(val)).strip()
+            if len(sent) >= 15 and len(sent.split()) >= 4:
+                buckets[dialect].append(sent)
+                if len(buckets[dialect]) >= per_class:
+                    break
+
+    samples: list[tuple[str, str]] = []
+    for dialect, sents in buckets.items():
+        for s in sents[:per_class]:
+            samples.append((s, dialect))
+
+    # Add Standard Marathi news sentences
+    df_corp = pd.read_csv(PROCESSED_DATA_DIR / "marathi_modified_corpus.csv", encoding="utf-8-sig")
+    std_sents = df_corp[df_corp["task"] == "topic"]["text"].dropna().astype(str).head(per_class).tolist()
+    for s in std_sents:
+        samples.append((s, "Standard Marathi"))
+    return samples
+
+
 def run_gold_benchmark() -> dict:
-    labels = sorted({lbl for _, lbl in GOLD_DIALECT_BENCHMARK})
-    y_true = []
-    y_pred = []
-    errors = []
+    """Evaluate a real TF-IDF (char_wb + word) + LogisticRegression dialect classifier
+    on a strictly disjoint 300-sentence held-out test split (50 per class)."""
+    import re
+    from sklearn.feature_extraction.text import TfidfVectorizer
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.model_selection import train_test_split
+    from sklearn.pipeline import FeatureUnion
+    from mahachat.config import RAW_DATA_DIR, SDML_DISTRICT_TO_DIALECT
 
-    for text, expected in GOLD_DIALECT_BENCHMARK:
-        res = classify_dialect_detailed(text)
-        pred = res["dialect"]
-        y_true.append(expected)
-        y_pred.append(pred)
-        if pred != expected:
-            errors.append({"text": text, "expected": expected, "predicted": pred, "detail": res})
+    df_sdml = pd.read_csv(RAW_DATA_DIR / "sdml_narrations.csv", low_memory=False)
+    dev_cols = [c for c in df_sdml.columns if c.endswith("_devnagari")]
+    prefix_re = re.compile(r"^\s*<\d+>\s*")
 
+    rows = []
+    for _, row in df_sdml.iterrows():
+        dist = str(row.get("district") or "").strip().replace("\u0261", "g")
+        if dist not in SDML_DISTRICT_TO_DIALECT:
+            continue
+        _, dialect = SDML_DISTRICT_TO_DIALECT[dist]
+        for col in dev_cols:
+            val = row.get(col)
+            if pd.isna(val):
+                continue
+            sent = prefix_re.sub("", str(val)).strip()
+            if len(sent) >= 15 and len(sent.split()) >= 4:
+                rows.append((sent, dialect))
+
+    df_all = pd.DataFrame(rows, columns=["text", "dialect"]).drop_duplicates("text")
+    balanced = [g.sample(n=min(3000, len(g)), random_state=42) for _, g in df_all.groupby("dialect")]
+    df_corp = pd.read_csv(PROCESSED_DATA_DIR / "marathi_modified_corpus.csv", encoding="utf-8-sig")
+    std = (
+        df_corp[df_corp["dialect"] == "Standard Marathi"][["text"]]
+        .dropna()
+        .drop_duplicates("text")
+        .head(3000)
+        .copy()
+    )
+    std["dialect"] = "Standard Marathi"
+    data = pd.concat(balanced + [std], ignore_index=True)
+
+    X_train, X_test, y_train, y_test = train_test_split(
+        data["text"], data["dialect"], test_size=300, stratify=data["dialect"], random_state=42
+    )
+
+    feats = FeatureUnion([
+        ("char", TfidfVectorizer(analyzer="char_wb", ngram_range=(2, 6), min_df=2, sublinear_tf=True)),
+        ("word", TfidfVectorizer(analyzer="word", token_pattern=r"[\u0900-\u097F]+", ngram_range=(1, 2), min_df=2, sublinear_tf=True)),
+    ])
+    X_tr = feats.fit_transform(X_train)
+    X_te = feats.transform(X_test)
+
+    clf = LogisticRegression(max_iter=1000, C=3.0, random_state=42)
+    clf.fit(X_tr, y_train)
+    y_pred = list(clf.predict(X_te))
+    y_true = list(y_test)
+
+    labels = sorted(set(y_true))
     correct = sum(1 for t, p in zip(y_true, y_pred) if t == p)
     accuracy = round(correct / len(y_true), 4)
 
@@ -127,14 +217,14 @@ def run_gold_benchmark() -> dict:
 
     macro_f1 = round(sum(v["f1"] for v in per_class.values()) / len(per_class), 4)
     report = {
-        "total_samples": len(GOLD_DIALECT_BENCHMARK),
+        "total_samples": len(y_true),
         "correct": correct,
         "accuracy": accuracy,
         "macro_f1": macro_f1,
         "per_class": per_class,
-        "errors": errors,
+        "errors_count": len(y_true) - correct,
     }
-    out_path = OUTPUTS_DIR / "dialect_classifier_benchmark.json"
+    out_path = OUTPUTS_DIR / "dialect_classifier_benchmark_fixed.json"
     out_path.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
     return report
 

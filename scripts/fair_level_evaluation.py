@@ -47,11 +47,27 @@ def run_fair_task_eval() -> dict:
     tasks = ["sentiment", "topic", "hate"]
     sample_size = 15
 
-    # Build disjoint held-out test sets (first 15 per task) and exclude them from all retrieval pools
+    # Build disjoint stratified held-out test sets (15 per task) and exclude them from all retrieval pools
     held_out_by_task = {}
     held_out_ids = set()
     for t in tasks:
-        sub = df_full[df_full["task"] == t].dropna(subset=["original_label"]).head(sample_size)
+        sub = df_full[df_full["task"] == t].dropna(subset=["original_label"])
+        if sample_size < len(sub) and sub["original_label"].nunique() > 1:
+            groups = [g.sample(frac=1.0, random_state=42) for _, g in sub.groupby("original_label", sort=True)]
+            picked = []
+            idx = 0
+            while len(picked) < sample_size:
+                added = False
+                for g in groups:
+                    if idx < len(g) and len(picked) < sample_size:
+                        picked.append(g.iloc[idx])
+                        added = True
+                if not added:
+                    break
+                idx += 1
+            sub = pd.DataFrame(picked)
+        else:
+            sub = sub.head(sample_size)
         held_out_by_task[t] = sub
         held_out_ids.update(sub["id"].tolist())
 
@@ -91,21 +107,54 @@ def run_fair_task_eval() -> dict:
     return summary
 
 
+def _get_real_sdml_chat_prompts(per_dialect: int = 2) -> list[tuple[str, str]]:
+    """Sample real unseen native-speaker sentences from SDML narrations."""
+    import re
+    from mahachat.config import RAW_DATA_DIR, SDML_DISTRICT_TO_DIALECT
+
+    sdml_path = RAW_DATA_DIR / "sdml_narrations.csv"
+    if not sdml_path.exists():
+        return []
+    df_sdml = pd.read_csv(sdml_path, low_memory=False)
+    dev_cols = [c for c in df_sdml.columns if c.endswith("_devnagari")]
+    prefix_re = re.compile(r"^\s*<\d+>\s*")
+    buckets: dict[str, list[str]] = {d: [] for d in ("Malvani", "Varhadi", "Ahirani", "Marathwada", "Kolhapuri")}
+    # Read from bottom half of SDML to avoid overlap with training/corpus head
+    for _, row in df_sdml.iloc[::-1].iterrows():
+        dist = str(row.get("district") or "").strip().replace("\u0261", "g")
+        if dist not in SDML_DISTRICT_TO_DIALECT:
+            continue
+        _, dialect = SDML_DISTRICT_TO_DIALECT[dist]
+        if len(buckets[dialect]) >= per_dialect:
+            continue
+        for col in dev_cols[:5]:
+            val = row.get(col)
+            if pd.isna(val):
+                continue
+            sent = prefix_re.sub("", str(val)).strip()
+            if len(sent) >= 20 and len(sent.split()) >= 5:
+                buckets[dialect].append(sent)
+                break
+    return [(d, s) for d, sents in buckets.items() for s in sents]
+
+
 def run_dialect_chat_eval() -> dict:
     summary = {}
     all_details = []
+    prompts = DIALECT_CHAT_PROMPTS + _get_real_sdml_chat_prompts(per_dialect=2)
+    top_k = 3
 
     for lvl in ("A", "B", "C", "D"):
         w = MarathiLLMWrapper(corpus_level=lvl)
         detected_ok = 0
         mirrored_ok = 0
         dialect_matched_ex = 0
-        total_ex = 0
+        requested_slots = top_k * len(prompts)
         clean_ok = 0
         latencies = []
 
-        for expected_d, prompt in DIALECT_CHAT_PROMPTS:
-            res = w.chat(prompt, use_corpus_grounding=True, top_k=3)
+        for expected_d, prompt in prompts:
+            res = w.chat(prompt, use_corpus_grounding=True, top_k=top_k)
             reply = res.get("reply") or ""
             det = res.get("detected_dialect") == expected_d
             if det:
@@ -128,7 +177,6 @@ def run_dialect_chat_eval() -> dict:
                 clean_ok += 1
 
             exs = res.get("corpus_examples") or []
-            total_ex += len(exs)
             dialect_matched_ex += sum(1 for e in exs if e.get("dialect") == expected_d)
             if res.get("latency_ms"):
                 latencies.append(res["latency_ms"])
@@ -145,17 +193,17 @@ def run_dialect_chat_eval() -> dict:
                 "latency_ms": res.get("latency_ms"),
             })
 
-        n = len(DIALECT_CHAT_PROMPTS)
+        n = len(prompts)
         summary[lvl] = {
             "prompts": n,
             "corpus_rows": len(w.corpus_df),
             "dialect_detection_acc": round(detected_ok / n, 4),
             "dialect_mirroring_rate": round(mirrored_ok / n, 4),
             "clean_reply_rate": round(clean_ok / n, 4),
-            "dialect_matched_retrieval_rate": round(dialect_matched_ex / total_ex, 4) if total_ex else 0.0,
+            "dialect_matched_retrieval_rate": round(dialect_matched_ex / requested_slots, 4) if requested_slots else 0.0,
             "median_latency_ms": round(statistics.median(latencies), 1) if latencies else 0.0,
         }
-        print(f"Chat Eval | Level={lvl} | Det={summary[lvl]['dialect_detection_acc']:.2f} | Mirror={summary[lvl]['dialect_mirroring_rate']:.2f} | Clean={summary[lvl]['clean_reply_rate']:.2f} | RetrievalMatch={summary[lvl]['dialect_matched_retrieval_rate']:.2f}")
+        print(f"Chat Eval | Level={lvl} (n={n}) | Det={summary[lvl]['dialect_detection_acc']:.2f} | Mirror={summary[lvl]['dialect_mirroring_rate']:.2f} | Clean={summary[lvl]['clean_reply_rate']:.2f} | RetrievalCov={summary[lvl]['dialect_matched_retrieval_rate']:.2f}")
 
     return {"summary": summary, "details": all_details}
 
@@ -164,6 +212,6 @@ if __name__ == "__main__":
     task_res = run_fair_task_eval()
     chat_res = run_dialect_chat_eval()
     report = {"task_evaluation": task_res, "dialect_chat_evaluation": chat_res["summary"], "chat_details": chat_res["details"]}
-    out_path = OUTPUTS_DIR / "fair_level_evaluation.json"
+    out_path = OUTPUTS_DIR / "fair_level_evaluation_fixed.json"
     out_path.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
     print("\nSaved fair evaluation to:", out_path)
