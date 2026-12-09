@@ -29,7 +29,26 @@ def evaluate_classification_task(
     if "original_label" in subset.columns:
         subset = subset[subset["original_label"].astype(str).str.strip() != ""]
 
-    subset = subset.head(sample_size)
+    if sample_size < len(subset) and "original_label" in subset.columns and subset["original_label"].nunique() > 1:
+        # Stratified round-robin sampling so sorted datasets do not collapse to a single class
+        groups = [
+            g.sample(frac=1.0, random_state=42)
+            for _, g in subset.groupby("original_label", sort=True)
+        ]
+        selected_rows = []
+        idx = 0
+        while len(selected_rows) < sample_size:
+            added = False
+            for g in groups:
+                if idx < len(g) and len(selected_rows) < sample_size:
+                    selected_rows.append(g.iloc[idx])
+                    added = True
+            if not added:
+                break
+            idx += 1
+        subset = pd.DataFrame(selected_rows)
+    else:
+        subset = subset.head(sample_size)
     if subset.empty:
         return {
             "task": task,
