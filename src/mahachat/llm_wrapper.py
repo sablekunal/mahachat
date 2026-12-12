@@ -205,7 +205,11 @@ class MarathiLLMWrapper:
                 'Return JSON: {"label": "<topic>", "confidence": 0.0-1.0, "reason": "<brief>"}'
             ),
             "hate": (
-                "Classify the Marathi text as: non_hate, hate, offensive, or profane. "
+                "Classify the Marathi text as exactly one of: non_hate, hate, offensive, or profane.\n"
+                "- non_hate: normal discussion, opinion, or criticism without abuse or slurs.\n"
+                "- hate: attacks, dehumanizes, or incites hostility against a protected group, community, religion, caste, or political/social group.\n"
+                "- offensive: insults, mocks, or demeans an individual/group without severe profanity or group-wide hate.\n"
+                "- profane: contains explicit swear words, vulgar slang, or obscene abuse.\n"
                 'Return JSON: {"label": "<non_hate|hate|offensive|profane>", "confidence": 0.0-1.0, "reason": "<brief>"}'
             ),
             "summarize": (
@@ -369,20 +373,20 @@ class MarathiLLMWrapper:
         grounding = self.extract_word_grounding(user_message)
         cleaned = grounding["cleaned_text"]
 
-        examples = (
-            [
-                ex
-                for ex in self.retrieve_corpus_examples(
-                    query=grounding["interpreted_standard"] or cleaned,
-                    dialect=grounding["dialect"] if grounding["dialect_preserved"] else None,
-                    top_k=top_k,
-                    exclude_hate=True,
-                )
-                if ex.get("similarity", 0.0) >= 0.08
-            ]
-            if use_corpus_grounding
-            else []
-        )
+        if use_corpus_grounding:
+            raw_examples = self.retrieve_corpus_examples(
+                query=grounding["interpreted_standard"] or cleaned,
+                dialect=grounding["dialect"] if grounding["dialect_preserved"] else None,
+                top_k=top_k,
+                min_similarity=0.03,
+                exclude_hate=True,
+            )
+            examples = [ex for ex in raw_examples if ex.get("similarity", 0.0) >= 0.03]
+            if not examples and grounding["dialect_preserved"]:
+                # Fall back to top quality examples of the detected dialect when char n-gram overlap is sparse
+                examples = raw_examples[:top_k]
+        else:
+            examples = []
 
         if use_corpus_grounding:
             glossary_lines = [
@@ -407,11 +411,26 @@ class MarathiLLMWrapper:
             history_block = "\n".join(history_lines) if history_lines else "(New conversation)"
 
             dialect_style_hints = {
-                "Malvani": "Use natural Malvani forms in your reply: माका (मला), तुका (तुला), आसा (आहे), खय (कुठे), न्हय (नाही), जावचा/येवचा.",
-                "Varhadi": "Use natural Varhadi forms in your reply: मले (मला), तुले (तुला), त्याले (त्याला), करून राह्यलो/राह्यली (करत आहे), काऊन (का), व्हतं (होतं).",
-                "Ahirani": "Use natural Ahirani forms in your reply: मना (माझा), तुना (तुझा), शे (आहे), शेत (आहेत), ऱ्हायना (करत आहे), जाईसन/करीसन.",
-                "Marathwada": "Use natural Marathwada forms in your reply: काहून (का), न्हाई (नाही), तेला (त्याला), लय (खूप), हुतं (होतं).",
-                "Kolhapuri": "Use natural Kolhapuri forms in your reply: लय भारी (खूप छान), हाय (आहे), व्हय (होय), न्हाय (नाही), लय (खूप).",
+                "Malvani": (
+                    "Use natural Malvani forms in your reply: माका (मला), तुका (तुला), आसा (आहे), खय (कुठे), न्हय (नाही), जावचा/येवचा.\n"
+                    "Example:\nUser: माका गावाक जावचा आसा.\nAssistant: तुका खयच्या गावाक जावचा आसा? माका सांग, मी बसची माहिती देतंय."
+                ),
+                "Varhadi": (
+                    "Use natural Varhadi forms in your reply: मले (मला), तुले (तुला), त्याले (त्याला), करून राह्यलो/राह्यली (करत आहे), काऊन (का), व्हतं (होतं).\n"
+                    "Example:\nUser: काऊन बे, आज काय करून राह्यलो?\nAssistant: अरे मले आज गावात जायचं काम राह्यलं, तुले काही काम व्हतं का?"
+                ),
+                "Ahirani": (
+                    "Use natural Ahirani forms in your reply: मना (माझा), तुना (तुझा), शे (आहे), शेत (आहेत), ऱ्हायना (करत आहे), जाईसन/करीसन.\n"
+                    "Example:\nUser: मना भाऊ गावाकडं गेला शे, तुना काय बेत हाय?\nAssistant: मना आज घरीच अभ्यास करीसन बसायचा बेत शे, तुना भाऊ कधी येणार शे?"
+                ),
+                "Marathwada": (
+                    "Use natural Marathwada forms in your reply: काहून (का), न्हाई (नाही), तेला (त्याला), लय (खूप), हुतं (होतं).\n"
+                    "Example:\nUser: आज गाडी इतकी उशिरा काहून आली?\nAssistant: तेला रस्त्यात लय ट्रॅफिक लागलं हुतं म्हणून गाडी वेळेवर आली न्हाई."
+                ),
+                "Kolhapuri": (
+                    "Use natural Kolhapuri forms in your reply: लय भारी (खूप छान), हाय (आहे), व्हय (होय), न्हाय (नाही), लय (खूप).\n"
+                    "Example:\nUser: कोल्हापूरचा रस्सा म्हणजे लय भारी विषय!\nAssistant: व्हय, कोल्हापूरचा रस्सा लय भारी हाय, त्यात काही वादच न्हाय!"
+                ),
             }
             if grounding["dialect_preserved"] and grounding["dialect"] in dialect_style_hints:
                 dialect_reply_guidance = (

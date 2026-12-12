@@ -56,6 +56,10 @@ def main() -> None:
     p_eval.add_argument("--level", choices=["A", "B", "C", "D"], default="D", help="Corpus level (A=Raw, B=Filtered, C=L3Cube+Hate, D=Full)")
     p_eval.add_argument("--no-grounding", action="store_true")
 
+    # 5. train-dialect
+    p_train = sub.add_parser("train-dialect", help="Train the TF-IDF + LogisticRegression fallback dialect classifier")
+    p_train.add_argument("--max-per-dialect", type=int, default=2500)
+
     args = parser.parse_args()
 
     if args.command == "preprocess":
@@ -72,6 +76,12 @@ def main() -> None:
         df = load_processed_corpus(args.corpus)
         report = generate_validation_report(df)
         print(json.dumps(report, indent=2, ensure_ascii=False))
+
+    elif args.command == "train-dialect":
+        from mahachat.dialect_ml import train_dialect_classifier
+
+        model_path = train_dialect_classifier(max_per_dialect=args.max_per_dialect)
+        print(json.dumps({"status": "trained", "model_path": str(model_path)}, indent=2))
 
     elif args.command == "ask":
         try:
@@ -98,6 +108,12 @@ def main() -> None:
             use_corpus_grounding=not args.no_grounding,
         )
         print(json.dumps(report, indent=2, ensure_ascii=False))
+
+    elif args.command == "train-dialect":
+        from mahachat.dialect_ml import train_dialect_classifier
+
+        model_path = train_dialect_classifier(max_per_dialect=args.max_per_dialect)
+        print(json.dumps({"status": "trained", "model_path": str(model_path)}, indent=2))
 
 
 if __name__ == "__main__":

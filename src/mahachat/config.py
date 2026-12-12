@@ -358,6 +358,14 @@ MARATHI_WORD_GLOSSARY = {
     "बेत": {"standard": "योजना / प्रकार", "meaning": "plan / treat / arrangement", "dialect": "Colloquial Marathi"},
     "झकास": {"standard": "उत्तम / छान", "meaning": "awesome / great", "dialect": "Colloquial Marathi"},
     "भन्नाट": {"standard": "अप्रतिम", "meaning": "mind-blowing / amazing", "dialect": "Colloquial Marathi"},
+    "आस्तय": {"standard": "असतं", "meaning": "is / happens / exists", "dialect": "Marathwada"},
+    "हुतं": {"standard": "होतं", "meaning": "was", "dialect": "Marathwada"},
+    "व्हतं": {"standard": "होतं", "meaning": "was", "dialect": "Varhadi"},
+    "व्होस": {"standard": "होतो / होतोस", "meaning": "becomes / happens", "dialect": "Ahirani"},
+    "सांगस": {"standard": "सांगतो", "meaning": "tells / says", "dialect": "Ahirani"},
+    "येक": {"standard": "एक", "meaning": "one", "dialect": "Colloquial Marathi"},
+    "आसं": {"standard": "असं", "meaning": "like this / so", "dialect": "Marathwada"},
+    "नाय": {"standard": "नाही", "meaning": "no / not", "dialect": "Colloquial Marathi"},
 }
 
 # Baseline Corpus Reference Stats (FF_180 Stage 5)

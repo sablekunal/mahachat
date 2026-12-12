@@ -106,6 +106,7 @@ def classify_dialect_detailed(
     text: str,
     hint_region: Optional[str] = None,
     hint_dialect: Optional[str] = None,
+    use_ml_fallback: bool = True,
 ) -> Dict[str, Any]:
     """Classify Marathi dialect using Devanagari word-boundary & weighted evidence scoring."""
     if hint_dialect and hint_dialect.lower() not in ("", "standard", "standard marathi", "unknown"):
@@ -174,6 +175,25 @@ def classify_dialect_detailed(
                 "matched_markers": matched_by_dialect[best_dialect],
                 "all_scores": scores,
             }
+
+    if use_ml_fallback and len(word_tokens) >= 4:
+        try:
+            from .dialect_ml import predict_dialect_ml
+
+            ml_pred = predict_dialect_ml(norm_text, min_confidence=0.48)
+            if ml_pred is not None:
+                ml_dialect, ml_region, ml_conf = ml_pred
+                return {
+                    "region": ml_region,
+                    "dialect": ml_dialect,
+                    "dialect_preserved": True,
+                    "score": round(ml_conf * 4.0, 2),
+                    "confidence": ml_conf,
+                    "matched_markers": ["ml_tfidf"],
+                    "all_scores": scores,
+                }
+        except Exception:
+            pass
 
     return {
         "region": hint_region or "Standard / Pan-Maharashtra",

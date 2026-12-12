@@ -63,12 +63,12 @@ Audited `marathi-corpus.db` (`213` sessions, `696` raw responses), removed inval
 | :--- | :--- | :--- | :---: |
 | **Level A** | `1: Raw Data` | Unfiltered raw survey responses (`data/raw/corpus_level_a_raw.csv`) | **`696`** |
 | **Level B** | `2: Filtered Data` | Cleaned & dialect-naturalized survey DB (`data/processed/corpus_level_b_filtered.csv`) | **`670`** |
-| **Level C** | `3: L3Cube + Hate` | `MahaSent-MR`, `MahaNews`, `MahaHate` (`.xlsx`), `HateEval-Mr` (`data/processed/corpus_level_c_l3cube_hate.csv`) | **`1,966`** |
-| **Level D** | `4 + 2: Full Corpus` | Level B Filtered + Twitter/Social (`MahaSent_ST`, `MahaSent_All`) + L3Cube + Hate (`data/processed/marathi_modified_corpus.csv`) | **`3,634`** |
+| **Level C** | `3: L3Cube + Hate` | `MahaSent-MR`, `MahaNews`, `MahaHate` (`.xlsx`), `HateEval-Mr` (`data/processed/corpus_level_c_l3cube_hate.csv`) | **`1,923`** |
+| **Level D** | `4 + 2: Full Corpus` | Level B Filtered + Twitter/Social (`MahaSent_ST`, `MahaSent_All`) + L3Cube + Hate + SDML (`data/processed/marathi_modified_corpus.csv`) | **`4,089`** |
 
 ### Full Corpus (Level D) Validation Statistics
-- **Total Raw → Valid:** `3,670 → 3,634` (`99.02%` clean; `3` empty, `10` spam, `21` offensive, `2` near-dups removed)
-- **Tokens / Vocabulary:** `53,714` total tokens | `18,487` unique vocabulary | `TTR: 0.3442` | Avg Quality: `0.961`
+- **Total Raw → Valid:** `4,170 → 4,089` (`98.06%` clean; `12` empty, `13` spam, `20` non-Marathi, `21` offensive, `15` duplicates removed)
+- **Tokens / Vocabulary:** `56,556` total tokens | `19,955` unique vocabulary | `TTR: 0.3528` | Avg Quality: `0.955` | Dialect-Preserved: `16.14%` (`660` rows)
 - **Validation (`python main.py validate`):** **PASSED** (`0` nulls, `0` empty, `0` exact duplicates, `0` non-NFC)
 
 ![Dialect Distribution Before vs After](assets/comparison_dialect_before_after.png)
@@ -78,15 +78,15 @@ Audited `marathi-corpus.db` (`213` sessions, `696` raw responses), removed inval
 
 ## 5. Fair Leakage-Free Evaluation (Levels A, B, C, D vs. Ungrounded)
 
-All **45 held-out test records** (`15` `sentiment`, `15` `topic`, `15` `hate`) were excluded from every level's retrieval pool (`0` leakage), alongside a **15-prompt multi-dialect chat benchmark** (`3` prompts × `5` dialects):
+All **45 stratified held-out test records** (`15` `sentiment`, `15` `topic`, `15` `hate`) were excluded from every level's retrieval pool (`0` leakage), alongside a **25-prompt multi-dialect chat benchmark** (`15` colloquial + `10` unseen SDML prompts across `5` dialects):
 
 | Mode | Sentiment Acc (M-F1) | Topic Acc (M-F1) | Hate Acc (M-F1) | Chat Detection | Chat Mirroring | Dialect Retrieval |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Ungrounded** | `0.8000` (`0.2963`) | `0.0000` (`0.0000`) | `0.2667` (`0.1404`) | — | — | — |
-| **Level A** (*Raw*) | `0.8000` (`0.2963`) | `0.0000` (`0.0000`) | `0.2000` (`0.0833`) | `100%` | `73%` | `0%` |
-| **Level B** (*Filtered*) | `0.8000` (`0.2963`) | `0.0000` (`0.0000`) | `0.2000` (`0.1111`) | `100%` | **`80%`** | **`100%`** |
-| **Level C** (*L3Cube+Hate*) | `0.7333` (`0.2821`) | **`0.8667` (`0.3095`)** | **`0.4000` (`0.1905`)** | `100%` | `73%` | `0%` |
-| **Level D** (*Full 4+2*) | `0.7333` (`0.2821`) | **`0.8667` (`0.3095`)** | **`0.4000` (`0.1905`)** | **`100%`** | **`80%`** | **`100%`** |
+| **Ungrounded** | `0.8667` (`0.8667`) | `0.2000` (`0.1292`) | `0.6000` (`0.5734`) | — | — | — |
+| **Level A** (*Raw*) | `0.8667` (`0.8660`) | `0.2667` (`0.1667`) | `0.6000` (`0.5333`) | `80%` | `64%` | `0%` |
+| **Level B** (*Filtered*) | `0.8667` (`0.8660`) | `0.3333` (`0.2556`) | `0.5333` (`0.4500`) | `80%` | `64%` | `80%` |
+| **Level C** (*L3Cube+Hate*) | `0.8000` (`0.7980`) | **`0.6667` (`0.5357`)** | **`0.7333` (`0.7208`)** | `80%` | `68%` | `8%` |
+| **Level D** (*Full 4+2*) | **`0.8667` (`0.8660`)** | **`0.6667` (`0.5357`)** | **`0.7333` (`0.7222`)** | **`80%`** | **`72%`** | **`84%`** |
 
 ![Fair Evaluation Across All Corpus Levels](assets/fair_level_evaluation.png)
 

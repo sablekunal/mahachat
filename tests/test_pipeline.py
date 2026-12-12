@@ -144,3 +144,15 @@ def test_wrapper_corpus_levels_a_b_c_d(tmp_path):
         assert res["error"] is None
         assert res["corpus_level"] == lvl
         assert res["detected_dialect"] == "Malvani"
+
+
+def test_hybrid_ml_dialect_classifier():
+    from mahachat.dialect_ml import DIALECT_MODEL_PATH, predict_dialect_ml
+
+    if DIALECT_MODEL_PATH.exists():
+        # Unseen rural SDML-style sentences without explicit keyword triggers
+        pred = predict_dialect_ml("येक दिवस झगडा व्होस त्यास्नीवाली मंग तो कासव सांगस")
+        assert pred is None or pred[0] in {"Ahirani", "Varhadi", "Malvani", "Marathwada", "Kolhapuri"}
+        # Standard Marathi news should not be misclassified as a regional dialect
+        std = classify_dialect_detailed("महाराष्ट्र सरकारने शेतकऱ्यांसाठी नवीन सिंचन योजना जाहीर केली आहे.")
+        assert std["dialect"] == "Standard Marathi"

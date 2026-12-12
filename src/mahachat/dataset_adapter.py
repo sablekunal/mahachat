@@ -154,10 +154,16 @@ def load_l3cube_dataset(
                 None,
             )
             if limit is not None:
-                if key == "mahahate" and actual_label_col and df_raw[actual_label_col].nunique() > 1:
+                if actual_label_col and 1 < df_raw[actual_label_col].nunique() <= 20:
                     n_classes = df_raw[actual_label_col].nunique()
                     per_cls = max(limit // n_classes, 1)
-                    df_raw = df_raw.groupby(actual_label_col, sort=False).head(per_cls).head(limit)
+                    grouped = df_raw.groupby(actual_label_col, sort=False).head(per_cls)
+                    # Top up if division remainder leaves fewer than `limit` rows
+                    if len(grouped) < limit:
+                        remaining = df_raw.drop(index=grouped.index).head(limit - len(grouped))
+                        df_raw = pd.concat([grouped, remaining]).head(limit)
+                    else:
+                        df_raw = grouped.head(limit)
                 else:
                     df_raw = df_raw.head(limit)
             records: List[Dict[str, Any]] = []

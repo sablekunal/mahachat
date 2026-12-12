@@ -2,7 +2,7 @@
 
 **Model Evaluated:** `nvidia/nemotron-3.5-bolt-e4b`  
 **Evaluation Script:** `scripts/fair_level_evaluation.py`  
-**Raw Results JSON:** `outputs/fair_level_evaluation.json`  
+**Raw Results JSON:** `outputs/fair_level_evaluation_fixed.json`  
 
 ---
 
@@ -14,37 +14,37 @@
 
 ---
 
-## 2. Leakage-Free Held-Out Task Evaluation ($n = 15$ per task)
+## 2. Leakage-Free Held-Out Task Evaluation ($n = 15$ per task, Stratified)
 
-All $45$ held-out test records (`15` `sentiment`, `15` `topic`, `15` `hate`) were **excluded from every level's retrieval pool** to guarantee zero data leakage:
+All $45$ stratified held-out test records (`15` `sentiment`, `15` `topic`, `15` `hate`) were **excluded from every level's retrieval pool** to guarantee zero data leakage:
 
 | Mode | Sentiment Acc (M-F1) | Topic Acc (M-F1) | Hate Acc (M-F1) |
 | :--- | :---: | :---: | :---: |
-| **Ungrounded** (no corpus) | `0.8000` (`0.2963`) | `0.0000` (`0.0000`) | `0.2667` (`0.1404`) |
-| **Level A** (`Raw Survey DB`, 696 rows) | `0.8000` (`0.2963`) | `0.0000` (`0.0000`) | `0.2000` (`0.0833`) |
-| **Level B** (`Filtered Survey DB`, 670 rows) | `0.8000` (`0.2963`) | `0.0000` (`0.0000`) | `0.2000` (`0.1111`) |
-| **Level C** (`L3Cube + Hate`, 1,966 rows) | `0.7333` (`0.2821`) | **`0.8667` (`0.3095`)** | **`0.4000` (`0.1905`)** |
-| **Level D** (`Full 4+2 Corpus`, 3,634 rows) | `0.7333` (`0.2821`) | **`0.8667` (`0.3095`)** | **`0.4000` (`0.1905`)** |
+| **Ungrounded** (no corpus) | `0.8667` (`0.8667`) | `0.2000` (`0.1292`) | `0.6000` (`0.5734`) |
+| **Level A** (`Raw Survey DB`, 696 rows) | `0.8667` (`0.8660`) | `0.2667` (`0.1667`) | `0.6000` (`0.5333`) |
+| **Level B** (`Filtered Survey DB`, 670 rows) | `0.8667` (`0.8660`) | `0.3333` (`0.2556`) | `0.5333` (`0.4500`) |
+| **Level C** (`L3Cube + Hate`, 1,923 rows) | `0.8000` (`0.7980`) | **`0.6667` (`0.5357`)** | **`0.7333` (`0.7208`)** |
+| **Level D** (`Full 4+2 Corpus`, 4,089 rows) | **`0.8667` (`0.8660`)** | **`0.6667` (`0.5357`)** | **`0.7333` (`0.7222`)** |
 
 ---
 
-## 3. 15-Prompt Multi-Dialect Chat Evaluation (3 Prompts × 5 Dialects)
+## 3. 25-Prompt Multi-Dialect Chat Evaluation (`15` Colloquial + `10` Unseen SDML)
 
 Evaluated across `Malvani`, `Varhadi`, `Ahirani`, `Marathwada`, and `Kolhapuri`:
 
-| Level | Dialect Detection | Dialect Mirroring | Clean Reply Rate | Dialect-Matched Retrieval | Median Latency |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| **Level A** (`696` rows) | `100%` | `73%` | `100%` | **`0%`** | `677.9 ms` |
-| **Level B** (`670` rows) | `100%` | **`80%`** | `100%` | **`100%`** | `637.7 ms` |
-| **Level C** (`1,966` rows) | `100%` | `73%` | `100%` | **`0%`** | `617.0 ms` |
-| **Level D** (`3,634` rows) | `100%` | **`80%`** | `100%` | **`100%`** | `632.9 ms` |
+| Level | Dialect Detection | Dialect Mirroring | Clean Reply Rate | Dialect Retrieval Coverage |
+| :--- | :---: | :---: | :---: | :---: |
+| **Level A** (`696` rows) | `80%` | `64%` | `100%` | `0%` |
+| **Level B** (`670` rows) | `80%` | `64%` | `92%` | `80%` |
+| **Level C** (`1,923` rows) | `80%` | `68%` | `100%` | `8%` |
+| **Level D** (`4,089` rows) | **`80%`** | **`72%`** | **`100%`** | **`84%`** |
 
 ---
 
 ## 4. Key Conclusion
 
-- **Level A (Raw)** and **Level B (Filtered)** lack `MahaNews` and `MahaHate` labels, so they cannot ground `topic` (`0%`) or `hate` (`20%`).
-- **Level C (L3Cube + Hate)** excels on `topic` (`86.67%`) and `hate` (`40%`), but has `0%` dialect-matched retrieval.
-- **Level D (Full `4 + 2` Corpus)** is the only mode that delivers **both** **`100%` dialect-matched retrieval + `80%` dialect mirroring + `100%` clean replies** in chat **and** **`86.67%` topic + `40.00%` hate** on held-out NLP tasks.
+- **Level A (Raw)** and **Level B (Filtered)** lack `MahaNews` and `MahaHate` labels, so they underperform on `topic` (`26.7–33.3%`) and `hate` (`53.3–60.0%`).
+- **Level C (L3Cube + Hate)** reaches **`66.7%` topic** and **`73.3%` hate**, but has only `8%` dialect retrieval coverage.
+- **Level D (Full `4 + 2` Corpus)** delivers **both** **`80%` dialect detection + `72%` dialect mirroring + `84%` dialect retrieval coverage + `100%` clean replies** in chat **and** **`86.7%` sentiment + `66.7%` topic + `73.3%` hate** on stratified held-out NLP tasks.
 
 ![Fair Level Evaluation](outputs/fair_level_evaluation.png)
