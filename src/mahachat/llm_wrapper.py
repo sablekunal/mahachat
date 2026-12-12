@@ -226,7 +226,7 @@ class MarathiLLMWrapper:
             f"Input:\n{user_input}\n"
         )
 
-    def _call_nvidia(self, prompt: str) -> str:
+    def _call_nvidia(self, prompt: str, temperature: float = 0.2) -> str:
         if not NVIDIA_API_KEY:
             raise RuntimeError("NVIDIA_API_KEY is not configured in .env")
         import requests
@@ -239,10 +239,10 @@ class MarathiLLMWrapper:
         payload = {
             "model": self.model,
             "messages": [
-                {"role": "system", "content": "You are an expert Marathi NLP assistant."},
+                {"role": "system", "content": "You are MahaChat, a warm, culturally fluent Marathi conversational assistant fluent in all regional dialects of Maharashtra."},
                 {"role": "user", "content": prompt},
             ],
-            "temperature": 0.2,
+            "temperature": temperature,
             "max_tokens": 1024,
         }
         resp = requests.post(url, headers=headers, json=payload, timeout=45)
@@ -412,49 +412,49 @@ class MarathiLLMWrapper:
 
             dialect_style_hints = {
                 "Malvani": (
-                    "Use natural Malvani forms in your reply: माका (मला), तुका (तुला), आसा (आहे), खय (कुठे), न्हय (नाही), जावचा/येवचा.\n"
-                    "Example:\nUser: माका गावाक जावचा आसा.\nAssistant: तुका खयच्या गावाक जावचा आसा? माका सांग, मी बसची माहिती देतंय."
+                    "Grammar & vocabulary for Malvani: माका = मला ('to me', NEVER use माका for 'मी/I'), तुका = तुला, आसा = आहे, खय = कुठे, न्हय = नाही, जावचा/येवचा.\n"
+                    "Example:\nUser: माका गावाक जावचा आसा.\nAssistant: तुका खयच्या गावाक जावचा आसा? सांग माका, मी बसची माहिती देतंय."
                 ),
                 "Varhadi": (
-                    "Use natural Varhadi forms in your reply: मले (मला), तुले (तुला), त्याले (त्याला), करून राह्यलो/राह्यली (करत आहे), काऊन (का), व्हतं (होतं).\n"
+                    "Grammar & vocabulary for Varhadi: मले = मला, मी = I, तुले = तुला, त्याले = त्याला, करून राह्यलो/राह्यली = करत आहे, काऊन = का, व्हतं/व्हती = होतं/होती.\n"
                     "Example:\nUser: काऊन बे, आज काय करून राह्यलो?\nAssistant: अरे मले आज गावात जायचं काम राह्यलं, तुले काही काम व्हतं का?"
                 ),
                 "Ahirani": (
-                    "Use natural Ahirani forms in your reply: मना (माझा), तुना (तुझा), शे (आहे), शेत (आहेत), ऱ्हायना (करत आहे), जाईसन/करीसन.\n"
-                    "Example:\nUser: मना भाऊ गावाकडं गेला शे, तुना काय बेत हाय?\nAssistant: मना आज घरीच अभ्यास करीसन बसायचा बेत शे, तुना भाऊ कधी येणार शे?"
+                    "Grammar & vocabulary for Ahirani: मना = माझा/माझी ('my', NEVER use मना for 'मला'), मले = मला, तुना = तुझा, शे = आहे (replaces आहे — never write 'करतोय शे'), ऱ्हायना = करत आहे, जाईसन/करीसन = जाऊन/करून (never use -ईसन for future tense).\n"
+                    "Example:\nUser: मना भाऊ गावाकडं गेला शे, तुना काय बेत हाय?\nAssistant: मी आज घरीच अभ्यास करीसन बसायचा विचार शे, तुना भाऊ कधी येणार शे?"
                 ),
                 "Marathwada": (
-                    "Use natural Marathwada forms in your reply: काहून (का), न्हाई (नाही), तेला (त्याला), लय (खूप), हुतं (होतं).\n"
-                    "Example:\nUser: आज गाडी इतकी उशिरा काहून आली?\nAssistant: तेला रस्त्यात लय ट्रॅफिक लागलं हुतं म्हणून गाडी वेळेवर आली न्हाई."
+                    "Grammar & vocabulary for Marathwada: काहून = का, न्हाई = नाही (for negations, NEVER write 'काळजी करू न्हाई' — say 'काळजी करू नको'), तेला = त्याला/तिला, लय = खूप, हुतं/हुती = होतं/होती (match gender).\n"
+                    "Example:\nUser: आज गाडी इतकी उशिरा काहून आली?\nAssistant: तेला रस्त्यात लय ट्रॅफिक लागलं हुतं म्हणून गाडी उशिरा आली."
                 ),
                 "Kolhapuri": (
-                    "Use natural Kolhapuri forms in your reply: लय भारी (खूप छान), हाय (आहे), व्हय (होय), न्हाय (नाही), लय (खूप).\n"
+                    "Grammar & vocabulary for Kolhapuri: लय भारी = खूप छान, हाय = आहे, व्हय = होय, न्हाय = नाही, लय = खूप.\n"
                     "Example:\nUser: कोल्हापूरचा रस्सा म्हणजे लय भारी विषय!\nAssistant: व्हय, कोल्हापूरचा रस्सा लय भारी हाय, त्यात काही वादच न्हाय!"
                 ),
             }
             if grounding["dialect_preserved"] and grounding["dialect"] in dialect_style_hints:
                 dialect_reply_guidance = (
-                    f"- Reply directly AND naturally IN {grounding['dialect']} dialect (do NOT reply in stiff textbook Marathi). "
+                    f"- Reply directly, grammatically, and naturally IN {grounding['dialect']} dialect (do NOT slip into stiff textbook Marathi).\n"
                     f"{dialect_style_hints[grounding['dialect']]}"
                 )
             else:
-                dialect_reply_guidance = "- Reply naturally and warmly in conversational Marathi."
+                dialect_reply_guidance = (
+                    "- Reply warmly in natural, everyday conversational Marathi (like a friendly local speaker, not a formal support desk)."
+                )
 
             prompt = (
-                "You are MahaChat, a friendly Marathi AI Chatbot Wrapper.\n"
-                "Unlike a normal chatbot, you have a Marathi Dialect & Corpus Grounding Layer that decodes regional Marathi words.\n\n"
-                f"1. Original User Message ({grounding['dialect']} / {grounding['region']}): {cleaned}\n"
-                f"2. Internal Decoded Meaning (for your understanding only): {grounding['interpreted_standard']}\n"
-                f"3. Word-by-Word Dialect Glossary:\n{glossary_block}\n"
-                f"4. Relevant Corpus Context:\n{corpus_block}\n"
-                f"5. Recent Conversation:\n{history_block}\n\n"
-                "Instructions:\n"
-                "- Use the Internal Decoded Meaning and Glossary to understand the user's EXACT intent.\n"
-                "- Answer the user's question or respond to their statement directly (do NOT parrot or repeat their question back to them).\n"
-                "- Do NOT translate, echo the decoded meaning, or write prefixes like 'उत्तर:' or markdown headers.\n"
-                "- Do NOT ask the user to clarify dialect words that are already explained in the glossary.\n"
-                f"{dialect_reply_guidance}\n"
-                "- Keep your reply concise (1-3 natural sentences) and helpful."
+                "You are MahaChat, a friendly, culturally fluent Marathi conversational partner.\n\n"
+                f"User Message ({grounding['dialect']} / {grounding['region']}): {cleaned}\n"
+                f"Internal Intent Hint (for understanding only): {grounding['interpreted_standard']}\n"
+                f"Dialect Glossary:\n{glossary_block}\n"
+                f"Corpus Context:\n{corpus_block}\n"
+                f"Recent Conversation:\n{history_block}\n\n"
+                "Reply Rules:\n"
+                "- Respond directly to the user's message in 1-2 natural, engaging sentences.\n"
+                "- NEVER define, translate, or explain dialect words back to the user (never say 'म्हणजे ...').\n"
+                "- NEVER write robotic phrases like 'मी तुम्हाला मदत करू शकेन', 'उत्तर:', or markdown headers.\n"
+                "- Keep gender, pronouns, and verb endings grammatically consistent.\n"
+                f"{dialect_reply_guidance}"
             )
         else:
             # Ungrounded baseline (simulates standard LLM without MahaChat wrapper)
@@ -465,7 +465,7 @@ class MarathiLLMWrapper:
         reply = ""
         try:
             if self.provider == "nvidia":
-                reply = self._call_nvidia(prompt)
+                reply = self._call_nvidia(prompt, temperature=0.35)
             elif self.provider == "gemini":
                 reply = self._call_gemini(prompt)
             elif self.provider == "openai":
